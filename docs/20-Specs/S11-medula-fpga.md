@@ -228,7 +228,15 @@ Escrito por Sonnet (subagentes `task`); revisado por Opus (`reviewer`): passos 4
   - `hps_0.h`: `MEDULA_BASE 0x20000`, `MEDULA_SPAN 131072`;
   - `.rbf` em `~/dev/aracno_fpga_work/soc_system_s11.rbf`, SHA-256 `cd7c6c921623b4cdbdd588a94bdee581b01194fa20cc681fae1c20ba5e1cd2a2`.
 
-### [LAB] roteiro (Luiz; nada aqui está verificado)
+### [LAB] 2026-11-11 — placa (DE0 na fonte 5 V, SMK desligada), logs capturados pela UART
+- Instalação sem tirar o cartão: `.rbf` S11 comprimido (751 181 B) enviado por `tools/uart.py push`, descomprimido e conferido na placa (md5 `1bac02c6efcd3aedf40048295a0e1184` = PC); S09 guardado como `soc_system.rbf.s09`, fábrica como `.orig`. Firmware `730e16b`+ (218 604 B, md5 `588c2f59…`). O `push` truncava arquivos > 100 pedaços; corrigido em `e01ba9e`.
+- `./aracno --medula-id` → `ID=0x4d454431 FRAMES=0 STATUS=0x00000000`, `HEAD_US pan=1500 tilt=1500 | HEAD_TARGET pan=1500 tilt=1500 | WD_CTRL=0x0 REFLEX_COUNT=0`, exit 0.
+- `./aracno --medula-test` → F00..F19 todos `ok`; **`medula-test: 0 divergências`**, exit 0. Hardware **384–385 µs** por quadro (LATENCY/50, fixo); o mesmo algoritmo no ARM **343–540 µs**; ponta a ponta (upload de 4800 palavras pela ponte LW + GO + espera) **3,10–3,14 ms**.
+- `./aracno --medula-wd` → `timeout 100 ms, kicks a cada 20 ms por 2 s`; **`disparou em 101 ms (100.627)`**, exit 0.
+- `./aracno --face-demo 6` → quadro inteiro 133 ms (S08: 131 ms), parciais 5–12 ms, `1247300 bytes enviados, 0 timeouts de SPI`. Falta o Luiz confirmar visualmente que os rostos apareceram.
+- Pendente: passo 7 do roteiro (`stand` + `kill -STOP` com servos), quando a bateria estiver carregada.
+
+### [LAB] roteiro (Luiz)
 1. Cartão da DE0 no PC; montar a partição 1.
 2. Copiar `~/dev/aracno_fpga_work/soc_system_s11.rbf` como `soc_system.rbf`, mantendo `soc_system.rbf.orig` (fábrica); `sync`.
 3. `udisksctl unmount -b /dev/mmcblk0p1` (**nunca** `power-off`).
