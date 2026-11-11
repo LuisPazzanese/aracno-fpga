@@ -56,6 +56,9 @@ class Uart:
         data = open(local, 'rb').read()
         lines = [binascii.b2a_uu(data[i:i + 45]).decode() for i in range(0, len(data), 45)]
         chunks = [lines[i:i + chunk_lines] for i in range(0, len(lines), chunk_lines)]
+        # push.0* só pegava 000–099: o rbf S11 comprimido (751 181 bytes) chegou truncado em 675 000.
+        if len(chunks) > 1000:
+            raise RuntimeError('arquivo grande demais para push: %d pedaços (máx. 1000)' % len(chunks))
         self.run('set +H; rm -f /tmp/push.*', 5)
         for ci, chunk in enumerate(chunks):
             text = ''.join(chunk)
@@ -74,8 +77,8 @@ class Uart:
                 raise RuntimeError('pedaço %d não confirmou após 4 tentativas' % ci)
             if ci % 5 == 4 or ci == len(chunks) - 1:
                 sys.stderr.write('%d/%d pedaços ok\n' % (ci + 1, len(chunks)))
-        self.run("cat /tmp/push.0* > /tmp/push.uu; perl -e 'open F,\"</tmp/push.uu\"; open O,\">%s\"; binmode O; "
-                 "while(<F>){print O unpack(\"u\",$_)} close O'; chmod +x %s; rm -f /tmp/push.0*" % (remote, remote), 20)
+        self.run("cat /tmp/push.[0-9][0-9][0-9] > /tmp/push.uu; perl -e 'open F,\"</tmp/push.uu\"; open O,\">%s\"; binmode O; "
+                 "while(<F>){print O unpack(\"u\",$_)} close O'; chmod +x %s; rm -f /tmp/push.[0-9][0-9][0-9]" % (remote, remote), 20)
         got = self.run('md5sum ' + remote, 10).split()
         want = hashlib.md5(data).hexdigest()
         if not got or got[0] != want:
