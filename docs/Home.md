@@ -1,4 +1,4 @@
-# aracno_jorge — mapa
+# aracno-fpga — mapa
 
 Aranha Terasic Spider + DE0-Nano-SoC, cabeça pan/tilt com rosto, IA de decisão. Sem troca de Linux na DE0, sem voz, sem SLAM na DE0. Visão: Raspberry Pi 4 + RealSense R200, ROS 2 só no Pi; reconhecimento na FPGA; a DE0 decide e move, com firmware C++ estático (ADR-011). LiDAR Mapper: proposta no acréscimo da ADR-011, ainda não decidida (ADR-003 continua valendo para SLAM).
 

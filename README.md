@@ -1,4 +1,4 @@
-# aracno_jorge
+# aracno-fpga
 
 Aranha robótica autônoma com "cabeça humana": Terasic Spider (hexápode, 18× MG996R) controlado por uma DE0-Nano-SoC, com cabeça pan/tilt, display com rosto e balão de texto, sensores de luz/distância/presença e uma política de decisão treinada no PC e executada em C++ no ARM da placa.
 

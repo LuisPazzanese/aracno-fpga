@@ -1,4 +1,4 @@
-# aracno_jorge — aranha Terasic Spider com cabeça e IA de decisão
+# aracno-fpga — aranha Terasic Spider com cabeça e IA de decisão
 
 Hexápode Terasic Spider (18× MG996R) + DE0-Nano-SoC (Cyclone V: FPGA + ARM Cortex-A9 dual, Linux Yocto 2015) + Servo Motor Card.
 Todo código é escrito pela IA. Luiz e Felipe decidem, medem no lab e revisam. Responda sempre em português.
