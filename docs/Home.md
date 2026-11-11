@@ -10,16 +10,18 @@ Aranha Terasic Spider + DE0-Nano-SoC, cabeça pan/tilt com rosto, IA de decisão
 5. Fim de sessão de IA → nota em [[50-Diario]].
 
 ## Estado atual
-- Hardware identificado: [[40-Fontes/hardware]]
+- **Passagem de bastão (comece aqui): [[HANDOFF]]**
+- Hardware identificado: [[40-Fontes/hardware]] · Pi/R200/LiDAR: [[30-Medicoes/2026-11-06-raspberry-pi-4]]
 - Visão e prompt mestre: [[20-Specs/S00-visao]]
 - Dia 1 e toolchain: [[20-Specs/S01-dia-1-uart]] ✅ · [[20-Specs/S02-toolchain-hello-world]] ✅ · [[30-Medicoes/dia-1]]
-- Próximo passo humano: aceitar [[00-Inbox/proposta-ADR-009-rota-hps]] e [[10-Decisoes/ADR-008-papeis-dos-modelos]]; comprar [[Compras]]
-- Próximo passo IA (após aprovação das specs): [[20-Specs/S03-firmware-base-e-seguranca]]
+- Último marco: [[20-Specs/S11-medula-fpga]] testada na placa (0 divergências, watchdog 101 ms) — [[50-Diario/2026-11-11-pi-r200-lidar-medula]]
+- Próximo passo humano: teste com servos da S11; confirmar ADR-011 com Felipe e professor; comprar adaptador USB-Ethernet e power bank ([[Compras]])
+- Próximo passo IA: [[20-Specs/S10-enlace-pi-de0]] (enlace Pi↔DE0) e a seção "Pendente" da S11
 
 ## Specs
 - [[20-Specs/S00-visao]] · [[20-Specs/S01-dia-1-uart]] · [[20-Specs/S02-toolchain-hello-world]]
-- [[20-Specs/S03-firmware-base-e-seguranca]] (rascunho) · [[20-Specs/S04-display-rosto-balao]] (rascunho) · [[20-Specs/S05-simulador-e-politica]] (rascunho) · [[20-Specs/S06-cabeca-pan-tilt]] (rascunho)
-- [[20-Specs/S08-fpga-gpio0-display-cabeca]] · [[20-Specs/S09-camera-ov7670]] (suspensa) · [[20-Specs/S10-enlace-pi-de0]] (rascunho) · [[20-Specs/S11-medula-fpga]] (aprovada)
+- [[20-Specs/S03-firmware-base-e-seguranca]] (em andamento) · [[20-Specs/S04-display-rosto-balao]] (aprovada) · [[20-Specs/S05-simulador-e-politica]] (em andamento) · [[20-Specs/S06-cabeca-pan-tilt]] (rascunho)
+- [[20-Specs/S08-fpga-gpio0-display-cabeca]] · [[20-Specs/S09-camera-ov7670]] (suspensa) · [[20-Specs/S10-enlace-pi-de0]] (rascunho) · [[20-Specs/S11-medula-fpga]] (em andamento)
 
 ## Decisões
 - [[10-Decisoes/ADR-001-sem-placa-companheira]]
