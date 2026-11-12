@@ -94,6 +94,9 @@ void tilt(Builder& b, Motion m) {
     }
 }
 
+// Quadris na base de cada perna (RF, RM, RB, LF, LM, LB).
+static const int8_t hip0[6] = {HIP_F, HIP_M, HIP_B, HIP_F, HIP_M, HIP_B};
+
 // CSpider::Init: cada junta de cada perna vai a 0°, uma por vez, com 100 ms de pausa.
 void init_pose(Builder& b) {
     for (int joint = 0; joint < 3; ++joint)
@@ -102,7 +105,6 @@ void init_pose(Builder& b) {
 
 // CSpider::Reset: pares de pernas (i, 5-i): joelho 60 + quadril base + tornozelo 45; depois joelho 45.
 void reset_pose(Builder& b) {
-    static const int8_t hip0[6] = {HIP_F, HIP_M, HIP_B, HIP_F, HIP_M, HIP_B};
     for (int i = 0; i < 3; ++i) {
         int j = 5 - i;
         b.begin();
@@ -123,7 +125,6 @@ int Spider::build(Motion m, Step* out) {
         init_pose(b);
         // CSpider::Standup: quadris (−20, 0, 20) ×2; joelhos 90→45 em passos de 5°, tornozelo 45.
         b.begin();
-        static const int8_t hip0[6] = {HIP_F, HIP_M, HIP_B, HIP_F, HIP_M, HIP_B};
         for (int leg = 0; leg < 6; ++leg) b.set(leg, HIP, hip0[leg]);
         for (int k = 90; k >= 45; k -= 5) {
             b.begin();
@@ -134,6 +135,14 @@ int Spider::build(Motion m, Step* out) {
     }
     case M_ZERO:
         init_pose(b); break;
+    case M_LIE:
+        // CSpider::Init + início do Standup: quadris na base, joelho 90 e tornozelo 45 (barriga no chão); nunca ergue (sem ir a 45).
+        init_pose(b);
+        b.begin();
+        for (int leg = 0; leg < 6; ++leg) b.set(leg, HIP, hip0[leg]);
+        b.begin();
+        for (int leg = 0; leg < 6; ++leg) { b.set(leg, KNEE, 90); b.set(leg, ANKLE_J, ANKLE); }
+        break;
     case M_FORWARD:  gait_cycle(b, +1); break;
     case M_BACKWARD: gait_cycle(b, -1); break;
     case M_ROTATE_L: rotate_cycle(b, +1); break;

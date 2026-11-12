@@ -23,6 +23,7 @@ enum Motion {
     M_LUNGE,        // TiltForward + 1 ciclo de MoveForward + TiltNone, velocidade 100
     M_SLEEP_POSE,   // Reset (pose neutra em pé)
     M_ZERO,         // CSpider::Init sozinho: 18 juntas a 0° (1,5 ms), uma por vez; encaixe de braços (horn)
+    M_LIE,          // CSpider::Init + início do Standup: barriga no chão (joelho 90°, tornozelo 45°), sem erguer
     N_MOTIONS
 };
 

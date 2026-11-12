@@ -10,10 +10,11 @@ namespace aracno { namespace app {
 //   walk N  → levanta e anda N ciclos para frente, depois para
 //   turn N  → levanta e gira N ciclos à esquerda
 //   esticar → só leva as 18 juntas a 0° (M_ZERO, pulso 1,5 ms) e segura parada; para encaixar os braços (horn)
+//   deitar  → leva a aranha à pose deitada (M_LIE: barriga no chão, joelhos 90°, tornozelos 45°), sem nunca erguer o corpo, e segura parada
 // A política aprendida (S05) substitui esta classe; a interface é a mesma: next().
 class Demo {
 public:
-    enum Mode { STAND, WALK, TURN, ESTICAR };
+    enum Mode { STAND, WALK, TURN, ESTICAR, DEITAR };
     Demo(Mode m, int cycles, uint8_t speed) : mode_(m), cycles_left_(cycles), speed_(speed), stood_(false), cycle_pending_(false) {}
 
     // Devolve o comando desejado dado o estado do stepper.
@@ -22,6 +23,11 @@ public:
         if (mode_ == ESTICAR) {
             // Só conta se o M_ZERO terminou todos os passos (abort/segurança não contam); depois, STOP para sempre.
             if (sp.last_completed() != motor::M_ZERO) c.action = ZERO_REQUEST;   // tratado pelo main: dispara M_ZERO
+            return c;
+        }
+        if (mode_ == DEITAR) {
+            // Só conta se o M_LIE terminou todos os passos (abort/segurança não contam); depois, STOP para sempre.
+            if (sp.last_completed() != motor::M_LIE) c.action = LIE_REQUEST;   // tratado pelo main: dispara M_LIE
             return c;
         }
         if (!stood_) {
@@ -43,6 +49,7 @@ public:
     }
     bool done(const motor::Spider& sp) const {
         if (mode_ == ESTICAR) return sp.last_completed() == motor::M_ZERO && !sp.busy();
+        if (mode_ == DEITAR) return sp.last_completed() == motor::M_LIE && !sp.busy();
         return stood_ && cycles_left_ == 0 && !sp.busy();
     }
     bool stood() const { return stood_; }
@@ -50,6 +57,7 @@ public:
     // Ação especial fora de aracno::Action, só do demo (não passa pela política).
     static const uint8_t STAND_REQUEST = 0xFE;
     static const uint8_t ZERO_REQUEST = 0xFD;   // idem, dispara M_ZERO (modo esticar)
+    static const uint8_t LIE_REQUEST = 0xFC;    // idem, dispara M_LIE (modo deitar)
 
 private:
     Mode mode_;

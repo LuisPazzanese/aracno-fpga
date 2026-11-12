@@ -122,6 +122,42 @@ int main() {
             if (seq[i].a[j].motor != zs[i].a[j].motor || seq[i].a[j].deg != zs[i].a[j].deg) prefix_ok = false;
     }
     CHECK(prefix_ok, "STAND começa com os 18 passos de ZERO");
+    // M_LIE = Init + quadris na base + joelho 90/tornozelo 45 nas 6 pernas; nunca ergue (sem passo a 45).
+    {
+        static const int hipb[6] = {-20, 0, 20, -20, 0, 20};
+        Step ls[Spider::MAX_STEPS];
+        int nlie = Spider::build(M_LIE, ls);
+        CHECK(nlie == 18 + 1 + 1, "LIE: 18 init + 1 quadris + 1 joelhos/tornozelos");
+        bool lie_ok = nlie == 20;
+        for (int i = 0; i < nz && lie_ok; ++i) {
+            if (ls[i].n != zs[i].n || ls[i].pause_ms != zs[i].pause_ms || ls[i].a[0].motor != zs[i].a[0].motor || ls[i].a[0].deg != zs[i].a[0].deg) lie_ok = false;
+        }
+        CHECK(lie_ok, "LIE começa com os 18 passos de ZERO");
+        bool hip_ok = nlie == 20 && ls[18].n == 6;
+        for (int i = 0; hip_ok && i < 6; ++i) {
+            if (ls[18].a[i].motor != i * 3 || ls[18].a[i].deg != hipb[i]) hip_ok = false;
+        }
+        CHECK(hip_ok, "LIE: 6 quadris na base (HIP_F/HIP_M/HIP_B pela perna)");
+        bool kn_ok = nlie == 20 && ls[19].n == 12;
+        int nknee = 0, nankle = 0;
+        for (int j = 0; kn_ok && j < ls[19].n; ++j) {
+            int joint = ls[19].a[j].motor % 3;
+            if (joint == 1 && ls[19].a[j].deg == 90) ++nknee;
+            else if (joint == 2 && ls[19].a[j].deg == 45) ++nankle;
+            else kn_ok = false;
+        }
+        CHECK(kn_ok && nknee == 6 && nankle == 6, "LIE: 6 joelhos a 90 e 6 tornozelos a 45");
+        // os 19 primeiros passos (init + quadris) são os mesmos do STAND
+        bool pre_ok = nlie == 20 && ns >= 19;
+        Step ss[Spider::MAX_STEPS];
+        Spider::build(M_STAND, ss);
+        for (int i = 0; pre_ok && i < 19; ++i) {
+            if (ss[i].n != ls[i].n || ss[i].pause_ms != ls[i].pause_ms) { pre_ok = false; break; }
+            for (int j = 0; j < ss[i].n; ++j)
+                if (ss[i].a[j].motor != ls[i].a[j].motor || ss[i].a[j].deg != ls[i].a[j].deg) pre_ok = false;
+        }
+        CHECK(pre_ok, "LIE e STAND compartilham os 19 primeiros passos (init + quadris)");
+    }
     for (Motion m = M_STAND; m < N_MOTIONS; m = static_cast<Motion>(m + 1)) {
         int k = Spider::build(m, seq);
         CHECK(k > 0 && k <= Spider::MAX_STEPS, "toda motion cabe em MAX_STEPS");
