@@ -9,15 +9,21 @@ namespace aracno { namespace app {
 //   stand   → levanta (M_STAND) e fica parada
 //   walk N  → levanta e anda N ciclos para frente, depois para
 //   turn N  → levanta e gira N ciclos à esquerda
+//   esticar → só leva as 18 juntas a 0° (M_ZERO, pulso 1,5 ms) e segura parada; para encaixar os braços (horn)
 // A política aprendida (S05) substitui esta classe; a interface é a mesma: next().
 class Demo {
 public:
-    enum Mode { STAND, WALK, TURN };
+    enum Mode { STAND, WALK, TURN, ESTICAR };
     Demo(Mode m, int cycles, uint8_t speed) : mode_(m), cycles_left_(cycles), speed_(speed), stood_(false), cycle_pending_(false) {}
 
     // Devolve o comando desejado dado o estado do stepper.
     Cmd next(const motor::Spider& sp) {
         Cmd c; c.action = STOP; c.speed = speed_;
+        if (mode_ == ESTICAR) {
+            // Só conta se o M_ZERO terminou todos os passos (abort/segurança não contam); depois, STOP para sempre.
+            if (sp.last_completed() != motor::M_ZERO) c.action = ZERO_REQUEST;   // tratado pelo main: dispara M_ZERO
+            return c;
+        }
         if (!stood_) {
             // Só conta como "em pé" se o M_STAND terminou todos os passos (abort/segurança não contam).
             if (sp.last_completed() == motor::M_STAND) stood_ = true;
@@ -35,11 +41,15 @@ public:
         }
         return c;
     }
-    bool done(const motor::Spider& sp) const { return stood_ && cycles_left_ == 0 && !sp.busy(); }
+    bool done(const motor::Spider& sp) const {
+        if (mode_ == ESTICAR) return sp.last_completed() == motor::M_ZERO && !sp.busy();
+        return stood_ && cycles_left_ == 0 && !sp.busy();
+    }
     bool stood() const { return stood_; }
 
     // Ação especial fora de aracno::Action, só do demo (não passa pela política).
     static const uint8_t STAND_REQUEST = 0xFE;
+    static const uint8_t ZERO_REQUEST = 0xFD;   // idem, dispara M_ZERO (modo esticar)
 
 private:
     Mode mode_;

@@ -105,6 +105,23 @@ int main() {
     int ns = Spider::build(M_STAND, seq);
     CHECK(ns == 18 + 1 + 10 + 6, "STAND: 18 init + 1 quadris + 10 joelhos + 6 reset");
     CHECK(seq[0].pause_ms == 100 && seq[0].n == 1 && seq[0].a[0].deg == 0, "init: um motor por passo, 100 ms");
+    // M_ZERO = CSpider::Init sozinho: 18 passos, 1 junta em 0° cada, pausa 100 ms, ordem junta-major.
+    Step zs[Spider::MAX_STEPS];
+    int nz = Spider::build(M_ZERO, zs);
+    CHECK(nz == 18, "ZERO: 18 passos");
+    bool zero_ok = true;
+    for (int i = 0; i < nz; ++i) {
+        int joint = i / 6, leg = i % 6;
+        if (zs[i].n != 1 || zs[i].pause_ms != 100 || zs[i].a[0].deg != 0 || zs[i].a[0].motor != leg * 3 + joint) zero_ok = false;
+    }
+    CHECK(zero_ok, "ZERO: uma junta em 0° por passo, 100 ms, junta 0 das pernas 0..5, depois 1, depois 2");
+    bool prefix_ok = ns >= nz;
+    for (int i = 0; i < nz && prefix_ok; ++i) {
+        if (seq[i].n != zs[i].n || seq[i].pause_ms != zs[i].pause_ms) { prefix_ok = false; break; }
+        for (int j = 0; j < seq[i].n; ++j)
+            if (seq[i].a[j].motor != zs[i].a[j].motor || seq[i].a[j].deg != zs[i].a[j].deg) prefix_ok = false;
+    }
+    CHECK(prefix_ok, "STAND começa com os 18 passos de ZERO");
     for (Motion m = M_STAND; m < N_MOTIONS; m = static_cast<Motion>(m + 1)) {
         int k = Spider::build(m, seq);
         CHECK(k > 0 && k <= Spider::MAX_STEPS, "toda motion cabe em MAX_STEPS");

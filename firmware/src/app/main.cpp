@@ -1,6 +1,6 @@
 // aracno — laço de controle do HPS (S03).
 //   sensores → cérebro (demo/política) → segurança → servos, a 50 Hz, com watchdog e log.
-// Uso: aracno [--demo stand|walk N|turn N | --policy] [--sensors 0xMASK | --no-sensors] [--no-watchdog]
+// Uso: aracno [--demo stand|walk N|turn N|esticar | --policy] [--sensors 0xMASK | --no-sensors] [--no-watchdog]
 //             [--speed S] [--log ARQ] [--hz H] [--max-s S]   (--hz aceita 20..200: o watchdog da medula, 100 ms, exige >= 20 Hz; fora da faixa volta a 50)
 //   --policy: levanta (M_STAND) e depois entrega o comando à política aprendida (brain/weights.h).
 //   --spi-loopback | --face-demo [S]: bancada do display na FPGA (app/bench.h, S08); não tocam nos servos.
@@ -80,6 +80,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--demo") && i + 1 < argc) {
             const char* m = argv[++i];
             if (!std::strcmp(m, "stand")) mode = app::Demo::STAND;
+            else if (!std::strcmp(m, "esticar")) mode = app::Demo::ESTICAR;
             else if (!std::strcmp(m, "walk")) { mode = app::Demo::WALK; cycles = (i + 1 < argc) ? std::atoi(argv[++i]) : 1; }
             else if (!std::strcmp(m, "turn")) { mode = app::Demo::TURN; cycles = (i + 1 < argc) ? std::atoi(argv[++i]) : 1; }
         } else if (!std::strcmp(argv[i], "--policy")) { use_policy = true; mode = app::Demo::STAND; }
@@ -118,6 +119,7 @@ int main(int argc, char** argv) {
     // S11: o watchdog da medula (100 ms) e chutado a cada periodo do laco; abaixo de 20 Hz dispararia sozinho.
     if (hz < 20 || hz > 200) hz = 50;
     if (mode == app::Demo::STAND && max_s == 0) max_s = 30;
+    if (mode == app::Demo::ESTICAR && max_s == 0) max_s = 300;   // encaixe dos braços: segura até 5 min ou Ctrl-C
     const uint64_t period_us = 1000000u / static_cast<uint64_t>(hz);
 
     std::printf("aracno rev=%s demo=%d ciclos=%d sensores=0x%02x watchdog=%d hz=%d\n",
@@ -211,8 +213,9 @@ int main(int argc, char** argv) {
         // 2. cérebro: demo até levantar; depois a política, se pedida
         Cmd desired = (use_policy && demo.stood()) ? policy.act(obs) : demo.next(spider);
         bool want_stand = desired.action == app::Demo::STAND_REQUEST;
+        bool want_zero = desired.action == app::Demo::ZERO_REQUEST;
         Cmd probe = desired;
-        if (want_stand) { probe.action = CROUCH; }   // levantar = movimento no lugar para a segurança
+        if (want_stand || want_zero) { probe.action = CROUCH; }   // levantar/esticar = movimento no lugar para a segurança
 
         // 3. segurança
         safety::Verdict v = safety.filter(obs, probe);
@@ -232,6 +235,8 @@ int main(int argc, char** argv) {
             spider.stop_after_step();    // segurança restringiu: termina o passo corrente e para
         } else if (want_stand && v.cmd.action == CROUCH) {
             if (!spider.busy() && spider.current() != motor::M_STAND) spider.start(motor::M_STAND, 1, now_ms);
+        } else if (want_zero && v.cmd.action == CROUCH) {
+            if (!spider.busy() && spider.current() != motor::M_ZERO) spider.start(motor::M_ZERO, 1, now_ms);
         } else {
             motor::Motion m = motion_for(v.cmd.action);
             if (m == motor::M_NONE) {
@@ -270,6 +275,8 @@ int main(int argc, char** argv) {
         if (!use_policy && demo.done(spider) && !spider.busy()) {
             if (mode == app::Demo::STAND) {            // fica em pé até --max-s (padrão 30 s) ou Ctrl-C
                 if (!stood_msg) { std::printf("em pé; segurando posicao\n"); stood_msg = true; }
+            } else if (mode == app::Demo::ESTICAR) {   // segura em 0° até --max-s (padrão 300 s) ou Ctrl-C
+                if (!stood_msg) { std::printf("esticada: 18 juntas em 0° (1,5 ms); segurando — encaixe os braços; Ctrl-C solta os servos\n"); stood_msg = true; }
             } else { std::printf("demo concluída\n"); break; }
         }
         if (t_end && now_us >= t_end) { std::printf("tempo máximo atingido\n"); break; }

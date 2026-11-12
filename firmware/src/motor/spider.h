@@ -22,6 +22,7 @@ enum Motion {
     M_CROUCH,       // corpo baixo [A AJUSTAR NO LAB]
     M_LUNGE,        // TiltForward + 1 ciclo de MoveForward + TiltNone, velocidade 100
     M_SLEEP_POSE,   // Reset (pose neutra em pé)
+    M_ZERO,         // CSpider::Init sozinho: 18 juntas a 0° (1,5 ms), uma por vez; encaixe de braços (horn)
     N_MOTIONS
 };
 
