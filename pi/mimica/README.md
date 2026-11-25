@@ -55,6 +55,10 @@ quadro por linha com pose detectada; sobrescreve se existir). Traga os CSV para 
 - `braco_esq` / `braco_dir`: braço estendido acima da cabeça, parado e com pequenas variações.
 - `oi`: mão acima do cotovelo, acenando de um lado para o outro.
 
+**Enquadramento antes de gravar** (a 1ª s1 foi perdida por isso): câmera na altura e na inclinação da aranha (baixa,
+olhando um pouco para cima), pessoa **em pé e de frente** a 1,5–2,5 m, ombros entre 35 % e 75 % da altura da imagem,
+mão levantada dentro do quadro, ninguém mais perto da câmera. Confira no preview antes de cada sessão.
+
 ## Treinar (no PC)
 
 ```
