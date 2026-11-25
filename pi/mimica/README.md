@@ -77,3 +77,42 @@ Padrão: `mlp` se `model/mlp.npz` existir, senão `rules`. Preview em `http://ar
 (`--de0`, `--port`); suaviza por voto das últimas 5 predições e `conf < 70` vira `neutro`.
 Imprime a cada 5 s `fps=… gesto=… conf=… de0=…`. Ctrl-C (ou SIGTERM) envia 3 pacotes `neutro` e sai.
 Contingência de desempenho: `--width 320 --height 240 --det-every 2`.
+
+## Suporte da R200 e montagem (S14)
+
+`suporte_r200.scad` (parâmetros no topo) gera `suporte_r200.stl` e as vistas `suporte_r200_{iso,lado,cima}.png`:
+ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 62,23 mm), travessa e berço em U que inclina a R200
+`TILT` = 10° para cima, com rasgo para o cabo USB. A peça mede 136,6 × 16 × ~42 mm (~27,5 cm³).
+
+```
+~/.local/bin/openscad -o suporte_r200.stl suporte_r200.scad
+~/.local/bin/openscad --render -D 'PARA_IMPRESSAO=false' -o suporte_r200_iso.png --imgsize=1024,768 --camera=0,0,20,60,0,200,330 suporte_r200.scad
+```
+
+**Antes de imprimir (obrigatório):**
+- `FURO_DIST = 62.23` é **[INFERÊNCIA]** (ficha mecânica da DE0 em `Schematic/de0-nano-soc_mechanism.pdf`, supondo
+  que o acrílico use os mesmos furos). **Medir no acrílico**, centro a centro, com paquímetro e corrigir.
+- Medir a R200 com paquímetro (`R200_L=130`, `R200_W=20`, `R200_H=7`; `FOLGA=0.6` já somada) e ajustar.
+- Conferir a espessura do acrílico para escolher o parafuso (cabeça no ombro de 4 mm dentro do pé, porca embaixo
+  do acrílico: ~M3x16 com porca M3).
+- O conector da R200 é **[INFERÊNCIA]** (rasgo em `CABO_LADO="tras"`, `CABO_X=40`); conferir no equipamento e
+  trocar para `"dir"`/`"esq"`/`"nenhum"` se for o caso.
+- **Frente da aranha:** no chão, com 50 cm livres: `./aracno --demo walk 2 --sensors 0x20`; o lado para onde ela
+  anda é a frente. O suporte vai nos dois furos do acrílico desse lado (o RJ45/UART, se a suposição se confirmar;
+  senão, os de trás; o `.scad` é o mesmo).
+
+**Impressão:** o STL já sai deitado com a face de trás na mesa (`PARA_IMPRESSAO = true`), sem suporte: os pés e a
+travessa são só o contorno de cada camada e o berço sobe em camadas. PLA, camada 0,2 mm, 4 perímetros, 30 % de
+preenchimento. Aprovar as PNGs (Luiz) antes de imprimir.
+
+**Montagem mínima:**
+1. Suporte nos dois furos do acrílico (parafuso pelo furo largo do pé até o ombro; porca embaixo).
+2. R200 no berço com **fita dupla-face** na parede de trás (ela tem ímã atrás e nenhum furo). A orientação certa
+   é a que o preview mostra a pessoa **de pé**; se estiver de ponta-cabeça, usar `--rotate 180` no `run.py`/`record.py`
+   em vez de mexer na peça. Cabo da R200 na porta USB 3 (azul) do Pi.
+3. Power bank deitado no acrílico com velcro (fita adesiva dos dois lados); Pi sobre o power bank com velcro,
+   portas USB/Ethernet viradas para trás. Power bank com saída **≥ 5 V/3 A**; cabo USB-A→USB-C curto (≤ 30 cm) ao Pi.
+   Sem power bank: demo parada, Pi na fonte oficial 5 V/3 A com cabo longo.
+4. Cabo Ethernet Pi ↔ DE0 (≤ 50 cm), IPs fixos 10.0.0.1 / 10.0.0.2.
+5. Conferir: `./aracno --demo stand --sensors 0x20 --speed 20 --max-s 12` com tudo a bordo → `em pé; segurando posicao`,
+   sem LED WARN; `vcgencmd get_throttled` = `0x0` no Pi com `run.py` rodando.
