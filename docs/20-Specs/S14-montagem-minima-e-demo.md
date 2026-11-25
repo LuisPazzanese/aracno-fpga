@@ -74,4 +74,4 @@ Pendente. Colar aqui: medições do acrílico e da R200; imagens do suporte; fre
 ### [LAB] 2026-11-25 — medidas para o suporte (Luiz)
 - Acrílico: furos do lado da frente a **60 mm** centro a centro ("6 cm"; conferir com paquímetro se veio de régua), furos de 3 mm, espessura 3 mm. A [INFERÊNCIA] de 62,23 mm estava 2,2 mm fora.
 - R200: **130 × 20 × 10 mm**; a espessura era 7 mm na [INFERÊNCIA]. Cabo USB na **ponta direita**.
-- `suporte_r200.scad` atualizado (`FURO_DIST=60`, `R200_H=10`, `CABO_LADO="dir"`); STL e PNGs regenerados sem erro (`Status: NoError`); peça com 136,6 × ~17 × ~42 mm. Falta: Luiz aprovar as PNGs, imprimir e montar.
+- `suporte_r200.scad` atualizado (`FURO_DIST=60`, `R200_H=10`, `CABO_LADO="dir"`); STL e PNGs regenerados sem erro (`Status: NoError`); peça com 136,6 × ~17 × ~42 mm. **PNGs vistas pelo Luiz; impressão marcada para 2026-11-26.** Pi sem suporte impresso: velcro no power bank, como no plano.
