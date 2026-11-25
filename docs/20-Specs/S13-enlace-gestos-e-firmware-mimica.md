@@ -123,3 +123,11 @@ Todos os passos de firmware são `núcleo` (ADR-008): servos, segurança e rede 
 
 ## Evidência
 Pendente. Colar aqui: saída de `make -C firmware test` e das mutações; `file` do ELF cross; veredito do `reviewer`; `/etc/network/interfaces` lido (ou `board-net.sh`); `ping`; saída do `gesture_send.py` e do `--mimica` no lab (com `now_ms`); tempo de reação medido. Sem evidência, status não vira "concluída".
+
+### [PC] 2026-11-25 — commits `6110e5d`, `a43191b`
+Escrito por Sonnet (subagentes `task`); revisado por Opus (`reviewer`): **REPROVADO** (descer LF com `M_SLEEP_POSE` punha RF e LF no ar e depois 3 apoios) → `M_LOWER_LF` → **APROVADO**.
+- `make -C firmware clean && make -C firmware test` → `mimica: 0 falhas`, `pwm/spider: 0 falhas`, `testes ok` (demais testes 0 falhas).
+- Mutações (cópias restauradas): `M_RAISE_LF` com `RF` → `pwm/spider: 2 falhas`; debounce 3→1 → `mimica: 9 falhas` ("2 iguais + 1 diferente: nada"); `linked` ignorado → `mimica: 2 falhas` ("link perdido → LOWER_REQUEST"); `M_LOWER_LF` com a ordem original → `pwm/spider: 3 falhas`; `LOWER_REQUEST` com pose L → `mimica` acusa ("pose L baixa com M_LOWER_LF, não com M_SLEEP_POSE"); sem `stand_seen_` → `mimica: 3 falhas`. Na revisão, o Opus ainda mutou a ordem da regra 4, `STOP` durante `busy`, a pendência do WAVE, o filtro de seq, o limite de 16 `recv` e o tamanho do pacote: todas acusadas.
+- `tools/cross-build.sh` → `firmware/build/aracno: ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, stripped`.
+- `gesture_send.py` contra um eco em 127.0.0.1: seq=1 sai como `41 4A 47 31 01 00 00 00 03 5A 01 00`.
+- Pendente: todo o [LAB] (placa sem UART nesta sessão; `/etc/network/interfaces` ainda não lido).

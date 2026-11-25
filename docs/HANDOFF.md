@@ -1,4 +1,4 @@
-# HANDOFF — estado do projeto aracno-fpga (2026-11-11)
+# HANDOFF — estado do projeto aracno-fpga (2026-11-25)
 
 Documento para uma IA (ou pessoa) que vai continuar o projeto sem ter visto as sessões anteriores. Leia nesta ordem:
 este arquivo → `CLAUDE.md` (regras) → `docs/Home.md` (mapa do vault) → as ADRs aceitas em `docs/10-Decisoes/` → a spec em que for trabalhar.
@@ -7,24 +7,23 @@ Repositório: **`LuisPazzanese/aracno-fpga` (privado)**. O antigo `FelipeSuarez1
 
 ## 1. O projeto em 5 linhas
 - Robô: **Terasic Spider** (hexápode, 18 servos MG996R) + **DE0-Nano-SoC** (Cyclone V: FPGA + ARM Cortex-A9, Linux Yocto 2015, kernel 3.13) + **Servo Motor Card (SMK)**.
-- Objetivo: aranha autônoma com "cabeça" (pan/tilt + display ILI9341 com rosto e balão de texto) que **decide** comportamento (esconder no escuro, espreitar, dar o bote). A marcha é a da Terasic; a IA decide, não aprende a andar (ADR-004).
-- Visão (ADR-011, aceita): **Raspberry Pi 4 em cima da aranha** com **RealSense R200** (só USB 3.0; não liga na DE0) e ROS 2 só no Pi. O Pi manda quadros de profundidade à DE0 por Ethernet; **a FPGA faz o reconhecimento** (bloco `medula`), a DE0 decide e move.
+- Objetivo atual (ADR-012, pivô **"mímica"**): a aranha **copia gestos** de uma pessoa, como num espelho. Braço direito levantado → levanta a pata da frente esquerda; braço esquerdo → pata da frente direita; aceno ("oi") → acena 3× com a pata. A marcha e o aceno são os da Terasic (`CSpider`); a IA decide, não aprende a andar (ADR-004).
+- Visão (ADR-012, aceita; substitui em parte a ADR-011): **Raspberry Pi 4 em cima da aranha** com a **RealSense R200** (só USB 3.0; não liga na DE0). No Pi, MediaPipe Pose (lite) + classificador de gestos treinado por nós. O Pi manda **só o gesto** por UDP (cabo direto) à DE0, que decide e move com a camada de segurança e o watchdog da FPGA. Sem ROS, sem LiDAR, sem reconhecimento na FPGA.
 - Todo código é escrito por IA. Luiz e Felipe decidem, medem no lab e revisam.
-- Disciplina de Embarcados (Insper). O professor pediu: Pi + ROS, reconhecimento na FPGA; deu também um LiDAR **SLAMTEC Mapper M1M1**.
+- Disciplina de Embarcados (Insper). O professor pediu Pi + ROS + reconhecimento na FPGA (ADR-011); o pivô para a mímica é do Luiz e **falta Felipe e professor confirmarem a ADR-012**. O LiDAR SLAMTEC Mapper M1M1 do professor ficou fora.
 
 ## 2. Arquitetura atual
 ```mermaid
 flowchart LR
-  R200["R200 (USB 3.0)"] --> Pi["Raspberry Pi 4<br/>Ubuntu 24.04 · librealsense v1.12.1 (patch)"]
-  Mapper["LiDAR Mapper M1M1<br/>(eth0 do Pi, TCP 1445)"] --> Pi
-  Pi -. "S10 (rascunho): UDP 5600/5601 por eth1" .-> ARM
-  subgraph DE0["DE0-Nano-SoC"]
-    ARM["ARM / Linux 3.13<br/>firmware/ aracno (laço 50 Hz, segurança, política)"]
-    FPGA["FPGA<br/>20× PWM Terasic → medula → pinos<br/>SPI display · PIOs · cam_capture (S09)"]
+  R200["R200 (USB 3.0, V4L2 cor 640×480)"] --> Pi["Raspberry Pi 4 · Ubuntu 24.04<br/>pi/mimica: MediaPipe Pose + regras/MLP<br/>preview MJPEG :8080"]
+  Pi -- "UDP 5600 AJG1 (gesto) · eth0 10.0.0.1" --> ARM
+  ARM -- "UDP 5601 AJS1 (pose, movimento, link)" --> Pi
+  subgraph DE0["DE0-Nano-SoC · eth0 10.0.0.2"]
+    ARM["ARM / Linux 3.13<br/>aracno --mimica (laço 50 Hz, segurança)"]
+    FPGA["FPGA<br/>20× PWM Terasic → medula (watchdog) → pinos<br/>SPI display · PIOs"]
     ARM <-->|"ponte LW 0xFF200000"| FPGA
   end
-  FPGA --> Servos["18 servos + pan/tilt (SMK)"]
-  FPGA --> LCD["display ILI9341 (JP1)"]
+  FPGA --> Servos["18 servos (SMK)"]
 ```
 
 ## 3. Estado por spec
@@ -38,10 +37,13 @@ flowchart LR
 | S06 cabeça pan/tilt | rascunho | limites pan ±60°, tilt ±25° (usados pela S11). Nenhum código de cabeça no firmware ainda |
 | S08 FPGA GPIO_0 + display + cabeça | em-andamento | SPI do display e PIOs na FPGA, pwm18/19 da cabeça. `--face-demo` ok na placa |
 | S09 câmera OV7670 | **suspensa** | RTL/firmware prontos; a câmera não respondeu (3,3 V provável). Substituída pela R200 (ADR-011) |
-| S10 enlace Pi↔DE0 | rascunho | protocolo UDP fixado; nada implementado |
-| S11 medula na FPGA | em-andamento | **implementada e testada na placa** (ver §4). Falta o teste com servos |
+| S10 enlace Pi↔DE0 (profundidade) | **substituída** | pela S13 (ADR-012) |
+| S11 medula na FPGA | **suspensa** | implementada e testada na placa (ver §4). Watchdog e PWM em uso; visão sem uso. Falta o teste com servos |
+| S12 pose e gestos no Pi | aprovada | `pi/mimica/` pronto e no Pi (mediapipe 0.10.18); faltam gravar gestos, treinar e medir fps com pessoa |
+| S13 enlace de gestos + firmware de mímica | aprovada | `--mimica`, `M_RAISE_RF/LF`, `M_WAVE`, `M_LOWER_LF`, receptor UDP; revisado (Opus APROVADO). Falta o lab |
+| S14 montagem mínima e demo | aprovada | suporte da R200 em OpenSCAD (`pi/mimica/suporte_r200.*`); falta medir, imprimir, montar e gravar o vídeo |
 
-## 4. Último trabalho: S11 "medula" (2026-11-06 a 2026-11-11)
+## 4. Trabalho anterior: S11 "medula" (2026-11-06 a 2026-11-11)
 Bloco Verilog `fpga/medula/medula.v` na ponte LW em `0x20000` (span `0x20000`, ID `0x4D454431` "MED1"), entre as saídas dos 20 PWMs da Terasic e os pinos:
 - **Visão:** recebe um quadro de profundidade 160×120×8 bits escrito pelo ARM, mantém um modelo de fundo, acha a mancha "mais perto que o fundo" (pessoa) e devolve centro, tamanho, profundidade mínima/média e bbox em **385 µs fixos** (19 285 ciclos).
 - **A — olhar que segue:** PWM próprio de pan/tilt com slew e limites fixos (833–2167 µs / 1222–1778 µs).
@@ -52,12 +54,13 @@ Bloco Verilog `fpga/medula/medula.v` na ponte LW em `0x20000` (span `0x20000`, I
 - **Evidência na placa (2026-11-11):** `--medula-test` 0 divergências entre FPGA e modelo; watchdog cortou em 101 ms; `--face-demo` sem regressão. Build: 12 354/15 880 ALMs (78 %), 101/270 M10K, timing positivo, pinos idênticos ao build anterior.
 - Pendências da S11: seção "Pendente" da spec (3 sugestões de RTL/TB da revisão Opus, a principal: possível pulso colado na troca de fonte da cabeça) e o teste `stand` + `kill -STOP` com servos.
 
-## 5. Pi 4, R200 e LiDAR (2026-11-06)
-Tudo em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
+## 5. Pi 4 e R200 (2026-11-06, atualizado 2026-11-25)
+Medições de 2026-11-06 em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
 - Pi: hostname `aracno-pi`, usuário `aracno`, só chave SSH (a do PC do Luiz), `sudo` sem senha, Wi-Fi `embarcados-IoT` (rede do lab; de casa não alcança). `ssh aracno@aracno-pi.local`.
-- R200: funciona no Pi com **librealsense v1.12.1** compilada com patch (`pi/r200/build-librealsense.sh`, `librealsense-v1.12.1-aracno.patch`). Profundidade 480×360 a 60 fps com emissor ligado. Densidade baixa (~10–12 % de pixels válidos) com os parâmetros padrão: falta ajustar presets.
-- Mapper M1M1: protocolo SLAMWARE em TCP 1445 (JSON + `\r\n\r\n`); formato RLE do `laser_points` **deduzido na bancada** e documentado em `pi/mapper/mapper_scan.py`. Ligado na `eth0` do Pi (netplan ignora rota/DNS do Mapper). Inclinação máx ±3° ao mapear (risco numa aranha que balança). A adoção do Mapper ainda é **proposta** (acréscimo da ADR-011); a ADR-003 (sem SLAM) continua valendo.
-- Para S10: o Pi tem uma só Ethernet (ocupada pelo Mapper) → precisa de adaptador USB-Ethernet ou switch.
+- Mímica no Pi: código em `pi/mimica/` (README lá). `pi/mimica/deploy.sh` copia para `~/mimica/`; `~/mimica/install.sh` montou o venv `~/mimica-venv` (mediapipe 0.10.18, opencv-contrib 4.10.0, numpy 1.26.4) e baixou `~/mimica/models/pose_landmarker_lite.task`. Rodar: `~/mimica-venv/bin/python ~/mimica/run.py --preview 8080` (preview em `http://aracno-pi.local:8080`).
+- Rede: `eth0` fixa em **10.0.0.1/24** (`/etc/netplan/60-eth0-de0.yaml`; o `60-eth0-mapper.yaml` foi removido); a internet segue pelo Wi-Fi. A DE0 vai em 10.0.0.2 (`tools/board-net.sh`).
+- R200: a cor sai por V4L2 sem SDK (`/dev/video4`, YUYV 640×480; `camera.py` acha o nó pelo `v4l2-ctl`). A librealsense v1.12.1 com patch (`pi/r200/`) só é necessária para profundidade, que a mímica não usa.
+- Desempenho medido (2026-11-25, sem pessoa no quadro, câmera olhando o teto): **3,8–7,0 fps** a 640×480 e **5,8–7,6 fps** a 320×240. `vcgencmd get_throttled` passou de `0x0` para **`0x50000`** (subtensão e throttling já ocorreram desde o boot) depois da instalação e dos testes: a fonte atual do Pi não segura carga.
 
 ## 6. Como trabalhar (comandos que funcionam)
 | O quê | Comando |
@@ -95,13 +98,14 @@ Tudo em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
 - C++11, sem exceções/RTTI, sem alocação no laço, binário estático. Português em tudo. Citar fonte; o resto é `[INFERÊNCIA]`.
 
 ## 10. Próximos passos sugeridos (em ordem)
-1. **[LAB]** Luiz confirma visualmente o `--face-demo`; com bateria carregada e aranha suspensa: `stand` + `kill -STOP` → servos soltos em ≤ 150 ms (fecha a S11).
-2. **Decisões pendentes** (Inbox): ADR-009 (rota HPS, provavelmente obsoleta), Mapper como decisão (acréscimo da ADR-011), HC-SR04 vs Mapper para distância, confirmação do professor "ROS 2 só no Pi", confirmação do Felipe na ADR-011.
-3. **S10** — implementar o enlace: adaptador USB-Ethernet no Pi, IP fixo na DE0 (`eth0` existe), receptor UDP no firmware alimentando o `medula`, nó no Pi que reduz a profundidade da R200 para 160×120×8 e envia.
-4. **S11 v2** — as 3 sugestões da seção "Pendente" (troca de fonte com guarda de 1 ms, TB do `follow_pend`, TB de GO/THRESH durante BUSY), e acelerar o upload (hoje 3,1 ms ponta a ponta, quase tudo cópia pela ponte LW).
-5. **S06** — código da cabeça no firmware (hoje só a FPGA mexe nela via `medula`).
-6. **Energia/peso** — medir consumo de Pi + R200 + Mapper juntos (> 3 A estimado) e escolher power bank; medir peso nas costas.
-7. Ligar a política (S05) às observações novas (alvo da medula) — é o que resolve "pessoa vs parede".
+1. **[LAB] Energia do Pi:** `get_throttled = 0x50000` → trocar a fonte/cabo por 5 V/3 A oficial e medir de novo (`sudo reboot`, rodar `run.py`, `vcgencmd get_throttled` = `0x0`). O fps da S12 depende disso.
+2. **[LAB] S12 ao vivo:** com uma pessoa a ~2 m, `run.py --no-send --preview 8080 --classifier rules` → `fps=` ≥ 6 (senão `--width 320 --height 240 --det-every 2`), pessoa **de pé** no preview (senão `--rotate 180`), `braco_dir`/`oi` reconhecidos.
+3. **[LAB] Rede da DE0 (S13 passo 6):** UART ligada; `tools/board-net.sh status`; se tiver `iface eth0 inet dhcp`, `tools/board-net.sh persist`, senão `tools/board-net.sh up` a cada boot; cabo Pi↔DE0; do Pi `ping -c3 10.0.0.2`.
+4. **[LAB] S13 na placa:** `tools/cross-build.sh`, `python3 tools/uart.py push firmware/build/aracno /home/root/aracno`; SMK ligada, bateria carregada, aranha no chão: `./aracno --mimica --sensors 0x20 --speed 30` e, do Pi, `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:3 braco_dir:30` (roteiro e critérios na S13, Verificação 4).
+5. **[LAB] Dados e treino (S12 passo 8):** 2 pessoas × 2 sessões × 4 gestos × 60 s com `record.py`; no PC `train.py --train s1 --test s2` → acurácia ≥ 0,90.
+6. **[LAB] Montagem (S14):** medir `FURO_DIST` no acrílico e a R200 com paquímetro, aprovar as PNGs, imprimir `suporte_r200.stl`, power bank ≥ 5 V/3 A, velcro; `stand` com tudo a bordo sem corte da SMK.
+7. **Demo e vídeo (S14 passo 10)** e confirmação da ADR-012 com Felipe e professor.
+8. Fora da mímica: teste `stand` + `kill -STOP` com servos (fecha o [LAB] do watchdog da S11).
 
 ## 11. Histórico resumido
 | Data | Marco |
@@ -113,5 +117,6 @@ Tudo em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
 | 2026-11-06 | Pi 4 na rede, R200 com profundidade no Pi, LiDAR Mapper lido; plano S11 aprovado pelo Fable |
 | 2026-11-09 | S11 implementada (Sonnet), revisada (Opus), `.rbf` gerado |
 | 2026-11-11 | S11 testada na placa (0 divergências, watchdog 101 ms); repo renomeado para `aracno-fpga` (privado) |
+| 2026-11-25 | pivô "mímica" (ADR-012): S12–S14, `pi/mimica/` instalado no Pi, firmware `--mimica` revisado (Opus APROVADO após 1 bloqueio: `M_LOWER_LF`) |
 
 Diários detalhados: `docs/50-Diario/`.

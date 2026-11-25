@@ -82,3 +82,14 @@ Em `/home/luis/dev/aracno_jorge`, pelo orquestrador, ao fim de cada passo.
 
 ## Evidência
 Pendente. Colar aqui: saída dos testes [PC] e das mutações; `fps=` medido no Pi; versão do mediapipe; acurácia, recall por classe e matriz de confusão do `model/report.md`. Sem evidência, status não vira "concluída".
+
+### [PC] 2026-11-25 — commit `b06db75`
+Escrito por Sonnet (subagente `task`).
+- `cd pi/mimica && .venv/bin/python -m unittest discover -s tests` (venv de **Python 3.12**: o `python3` do PC é 3.14 e não tem wheel de `numpy<2`/`scikit-learn==1.5.2`) → `Ran 42 tests … OK`.
+- Mutações (restauradas): `ALTURA_BRACO = 0.20 → 0.02` em `rules.py` → `FAIL: test_limiar_de_altura_0_20_s`; `b"AJG1" → b"AJG2"` em `protocol.py` → `FAILED (failures=2)`.
+
+### [LAB-Pi] 2026-11-25 — instalação e primeira medição (sem pessoa)
+- `install.sh` no Pi: `mediapipe 0.10.18`, `cv2 4.10.0`, `numpy 1.26.4`; `pose_landmarker_lite.task` 5 777 746 B; `eth0 10.0.0.1/24`; `ping 1.1.1.1` pelo Wi-Fi ok.
+- `run.py --no-send --preview 8080 --classifier rules`, câmera `/dev/video4` olhando o teto (**ninguém no quadro**): `fps=` 5,8 / 4,6 / 6,7 / 3,8 / 7,0 / 5,5 a 640×480; a 320×240: 7,6 / 7,6 / 7,6 / 5,8. Preview MJPEG respondeu em `http://aracno-pi.local:8080`.
+- `vcgencmd get_throttled` = **`0x50000`** depois desses testes (era `0x0` no início da sessão): subtensão e throttling ocorreram; a fonte do Pi tem de ser trocada antes de medir o critério de fps.
+- Pendente: fps com pessoa, orientação (`--rotate`), gestos ao vivo, gravação, treino e acurácia.
