@@ -14,16 +14,15 @@
 PARA_IMPRESSAO = true;
 
 // ---- Furos do acrílico (M3) ------------------------------------------------
-// [INFERÊNCIA] 62.23 mm = distância entre furos do lado curto na ficha mecânica da DE0
-// (Schematic/de0-nano-soc_mechanism.pdf), supondo que o acrílico use os mesmos furos.
-// MEDIR NO ACRÍLICO (centro a centro, com paquímetro) ANTES DE IMPRIMIR e corrigir aqui.
-FURO_DIST   = 62.23;
+// Medido pelo Luiz em 2026-11-25: 60 mm centro a centro (lado da frente), furos de 3 mm, acrílico de 3 mm.
+// A medida foi "6 cm": se veio de régua, conferir com paquímetro (±0,5 mm cabe na folga de FURO_D).
+FURO_DIST   = 60;
 FURO_D      = 3.4;    // furo passante para parafuso M3 (3,0 + folga)
 CABECA_D    = 6.6;    // furo largo para a cabeça do parafuso M3 (cilíndrica 5,5 + folga) e a chave
 OMBRO       = 4;      // altura do ombro de apoio da cabeça, medida a partir do chão (z)
 // Parafuso M3 de baixo para cima? Não: a cabeça fica no ombro, DENTRO do pé, acessada de cima
 // pelo furo largo (que atravessa a travessa e o berço); porca M3 embaixo do acrílico.
-// Comprimento ≈ OMBRO + espessura do acrílico + porca ≈ M3x16 (medir a espessura e ajustar).
+// Comprimento ≈ OMBRO + acrílico (3 mm) + porca (2,4 mm) ≈ M3x12; M3x16 sobra com folga.
 
 // ---- Ponte ------------------------------------------------------------------
 PE_ALTURA   = 25;     // altura dos pés (z do topo da travessa)
@@ -32,10 +31,10 @@ PE_P        = 16;     // profundidade dos pés e da travessa (ao longo de Y)
 TRAV_E      = 8;      // espessura da travessa (ao longo de Z)
 REFORCO     = 6;      // cantoneira a 45° entre pé e travessa
 
-// ---- R200 (medir com paquímetro antes de imprimir; ajustar) -----------------
+// ---- R200 (medido pelo Luiz em 2026-11-25: 13 × 2 × 1 cm) ------------------
 R200_L      = 130;    // comprimento (lado longo, ao longo de X)
 R200_W      = 20;     // altura (lado curto, vertical)
-R200_H      = 7;      // espessura (eixo óptico, ao longo de Y)
+R200_H      = 10;     // espessura (eixo óptico, ao longo de Y)
 FOLGA       = 0.6;    // folga total somada às três medidas
 
 // ---- Berço -------------------------------------------------------------------
@@ -45,8 +44,9 @@ PAREDE_ALT  = 14;     // altura das paredes (a R200 tem 20; as lentes ficam livr
 FRENTE_X    = 2;      // quanto as paredes/piso passam da face frontal da R200
 DZ          = 2;      // sobe o piso do berço para que ele fique acima da travessa em todo y
 DY          = 1.6;    // desloca o berço para frente: parede de trás ≥ 3 mm no topo
-// Rasgo do cabo USB. [INFERÊNCIA] a R200 tem o conector numa ponta/atrás; ajuste ao conferir.
-CABO_LADO   = "tras"; // "tras" (rasgo na parede de trás), "dir", "esq" (rasgo na parede da ponta) ou "nenhum"
+// Rasgo do cabo USB: o Luiz viu o cabo sair na ponta direita. "dir" = ponta +X, vista de trás da câmera
+// (atrás da aranha, olhando para a frente). Se o lado sair trocado, gire a R200 180° no berço e use --rotate 180.
+CABO_LADO   = "dir";  // "tras" (rasgo na parede de trás), "dir", "esq" (rasgo na parede da ponta) ou "nenhum"
 CABO_X      = 40;     // posição do rasgo de trás ao longo de X, a partir do centro (+ = direita)
 CABO_W      = 14;     // largura do rasgo
 

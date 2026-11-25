@@ -85,8 +85,8 @@ Contingência de desempenho: `--width 320 --height 240 --det-every 2`.
 ## Suporte da R200 e montagem (S14)
 
 `suporte_r200.scad` (parâmetros no topo) gera `suporte_r200.stl` e as vistas `suporte_r200_{iso,lado,cima}.png`:
-ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 62,23 mm), travessa e berço em U que inclina a R200
-`TILT` = 10° para cima, com rasgo para o cabo USB. A peça mede 136,6 × 16 × ~42 mm (~27,5 cm³).
+ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 60 mm), travessa e berço em U que inclina a R200
+`TILT` = 10° para cima, com rasgo para o cabo USB na ponta direita. A peça mede 136,6 × ~17 × ~42 mm.
 
 ```
 ~/.local/bin/openscad -o suporte_r200.stl suporte_r200.scad
@@ -94,13 +94,11 @@ ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 62,23 mm), travessa e ber�
 ```
 
 **Antes de imprimir (obrigatório):**
-- `FURO_DIST = 62.23` é **[INFERÊNCIA]** (ficha mecânica da DE0 em `Schematic/de0-nano-soc_mechanism.pdf`, supondo
-  que o acrílico use os mesmos furos). **Medir no acrílico**, centro a centro, com paquímetro e corrigir.
-- Medir a R200 com paquímetro (`R200_L=130`, `R200_W=20`, `R200_H=7`; `FOLGA=0.6` já somada) e ajustar.
-- Conferir a espessura do acrílico para escolher o parafuso (cabeça no ombro de 4 mm dentro do pé, porca embaixo
-  do acrílico: ~M3x16 com porca M3).
-- O conector da R200 é **[INFERÊNCIA]** (rasgo em `CABO_LADO="tras"`, `CABO_X=40`); conferir no equipamento e
-  trocar para `"dir"`/`"esq"`/`"nenhum"` se for o caso.
+- Medidas do Luiz (2026-11-25), já aplicadas: furos do acrílico a **60 mm** centro a centro (lado da frente),
+  furos de 3 mm, acrílico de 3 mm; R200 **130 × 20 × 10 mm**; cabo saindo na **ponta direita** (`CABO_LADO="dir"`).
+  Se os 60 mm vieram de régua, confira com paquímetro (±0,5 mm cabe na folga do furo de 3,4 mm).
+- Parafuso: cabeça no ombro de 4 mm dentro do pé, porca embaixo do acrílico: M3x12 (M3x16 também serve).
+- Se o cabo ficar do lado errado, gire a R200 180° no berço e use `--rotate 180` no `run.py`/`record.py`.
 - **Frente da aranha:** no chão, com 50 cm livres: `./aracno --demo walk 2 --sensors 0x20`; o lado para onde ela
   anda é a frente. O suporte vai nos dois furos do acrílico desse lado (o RJ45/UART, se a suposição se confirmar;
   senão, os de trás; o `.scad` é o mesmo).
