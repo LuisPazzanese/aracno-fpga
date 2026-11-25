@@ -70,3 +70,8 @@ Confirmar no lab com `./aracno --demo walk 2 --sensors 0x20`: a direção em que
 
 ## Evidência
 Pendente. Colar aqui: medições do acrílico e da R200; imagens do suporte; frente da aranha confirmada; saída do `stand` com carga e `get_throttled`; fotos da montagem; caminho, duração e sha256 do vídeo. Sem evidência, status não vira "concluída".
+
+### [LAB] 2026-11-25 — medidas para o suporte (Luiz)
+- Acrílico: furos do lado da frente a **60 mm** centro a centro ("6 cm"; conferir com paquímetro se veio de régua), furos de 3 mm, espessura 3 mm. A [INFERÊNCIA] de 62,23 mm estava 2,2 mm fora.
+- R200: **130 × 20 × 10 mm**; a espessura era 7 mm na [INFERÊNCIA]. Cabo USB na **ponta direita**.
+- `suporte_r200.scad` atualizado (`FURO_DIST=60`, `R200_H=10`, `CABO_LADO="dir"`); STL e PNGs regenerados sem erro (`Status: NoError`); peça com 136,6 × ~17 × ~42 mm. Falta: Luiz aprovar as PNGs, imprimir e montar.
