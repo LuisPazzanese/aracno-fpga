@@ -1,0 +1,118 @@
+---
+status: aprovada
+origem: [[10-Decisoes/ADR-012-mimica-pose-no-pi]]
+depende: [[20-Specs/S03-firmware-base-e-seguranca]], [[20-Specs/S11-medula-fpga]], [[20-Specs/S12-pose-e-gestos-no-pi]]
+---
+# S13 — Enlace de gestos Pi → DE0 e firmware de mímica
+
+## Objetivo
+A DE0 recebe do Pi, por UDP em cabo direto (IPs fixos 10.0.0.1 ↔ 10.0.0.2), o gesto reconhecido (protocolo AJG1) e a aranha o copia como um espelho — levanta a pata da frente correspondente ou acena com ela — passando sempre pela camada de segurança e com o watchdog da FPGA intacto; sem link, a pata volta ao chão e a aranha fica parada e segura. Substitui a [[20-Specs/S10-enlace-pi-de0]] (enlace de profundidade), agora `substituída`.
+
+## Fora de escopo
+- Reconhecimento do gesto (câmera, pose, classificador): [[20-Specs/S12-pose-e-gestos-no-pi]].
+- Montagem física e vídeo: [[20-Specs/S14-montagem-minima-e-demo]].
+- Qualquer caminho em que o link mande a aranha **andar**; a cabeça pan/tilt; o alvo da medula ([[20-Specs/S11-medula-fpga]] fica só com watchdog e PWM).
+- `scp` pela rede no lugar do `tools/uart.py push` (a senha de root do Yocto não foi confirmada; melhoria opcional no passo 6 se `ssh root@10.0.0.2` entrar sem senha).
+- Acrescentar `Action` ao enum (veja Fatos de entrada).
+
+## Fatos de entrada
+- **DE0** (`docs/30-Medicoes/dia-1-uart.log:279-289`, [[30-Medicoes/dia-1]]): `eth0` sobe com `udhcpc` no boot ("No lease, failing" sem cabo), `sshd` (OpenSSH) e `lighttpd` ativos; BusyBox sem evidência de `nc`. `/etc/network/interfaces` **não lido** (placa sem UART nesta sessão): `unverified — confirm first` no passo 6.
+- **Firmware** (leitura do código na sessão do plano): nenhuma entrada de comando externa (só `argv`); `Cmd{action,speed}`; `Action` termina em `N_ACTIONS` e `policy.cpp:9` tem `static_assert(WEIGHTS_N_ACTIONS == N_ACTIONS)` → **não acrescentar `Action`**; usar códigos especiais como `Demo::STAND_REQUEST=0xFE`, `ZERO_REQUEST=0xFD`, `LIE_REQUEST=0xFC` (`firmware/src/app/demo.h:60-62`), tratados em `main.cpp:217-244` (viram `probe.action = CROUCH` para a segurança e disparam o `Motion`). `Spider::start(m, repeats, now)`; `MAX_STEPS=48`; `Step{n, a[18], pause_ms}`; `Builder` com `begin(pause)`, `set(leg,joint,deg)`, `foot(leg,a)`; constantes `spider.cpp:6-13`; `reset_pose` = pose em pé (`M_SLEEP_POSE`). `safety::filter` com `--no-sensors` libera tudo; com `--sensors 0x20` só a trava de tombo vale. Laço em `main.cpp:199-290`; `--max-s` em `:116,122-124`; Makefile compila `src/*/*.cpp` automaticamente; testes `tests/*.cpp` com `CHECK`. Segurança e base: [[20-Specs/S03-firmware-base-e-seguranca]].
+- **Terasic `CSpider.cpp`** (`docs/40-Fontes/spider-cd/DE0_NANO_SOC_SPIDER_LINUX_APP/CSpider.cpp`): `ByeBye` (564–591) = 6 passos por ciclo: (1) LB.hip 0, RB.hip 0, LM.hip 20, RM.hip 20; (2) foot LM 45, LB 65, RM 45, RB 65; (3) RF.knee 60; (4) RF.ankle −45; (5) RF.hip 10; (6) RF.hip −30. Depois a demo chama `Reset()` (537–563; `CSpider.cpp:715-716`).
+- Watchdog e PWM da FPGA: [[20-Specs/S11-medula-fpga]] (em uso; [LAB] do watchdog com servos pendente).
+- `[INFERÊNCIA]` O reset_pose leva ~1,1 s a `--speed 30` (base do critério "pata no chão ≤ 3 s"); medir no lab.
+
+## Contrato
+
+### Protocolo (datagramas UDP, little-endian)
+- **AJG1** (Pi → DE0, porta **5600**, 12 B): `b"AJG1"` + `<IBBBB` = `seq u32`, `gesture u8` (0 neutro, 1 braco_esq, 2 braco_dir, 3 oi), `conf u8` (0..100), `flags u8` (bit0 = `person_seen`), `reserved u8 = 0`. Exemplo literal: seq=1, gesto=3, conf=90, flags=1 → `41 4A 47 31 01 00 00 00 03 5A 01 00`. Emissor: ≤ 10 Hz; `seq` começa em 1 e só cresce (reinício do emissor volta a 1).
+- **AJS1** (DE0 → Pi, porta **5601**, 12 B): `b"AJS1"` + `<IBBBB` = `seq u32` (= `last().seq` ecoado), `pose u8`, `motion u8` (`spider.current()`), `linked u8`, `0`. Sem peer, não envia.
+
+### Movimentos (`firmware/src/motor/spider.h/.cpp`)
+`firmware/src/motor/spider.h`: acrescentar a `Motion`, antes de `N_MOTIONS`: `M_RAISE_RF`, `M_RAISE_LF`, `M_WAVE` com comentários citando `CSpider::ByeBye` (`CSpider.cpp:564-591`). `firmware/src/motor/spider.cpp`, namespace anônimo:
+- `void wave_prep(Builder& b)`: `b.begin(); b.set(LB,HIP,0); b.set(RB,HIP,0); b.set(LM,HIP,20); b.set(RM,HIP,20); b.begin(); b.foot(LM,45); b.foot(LB,65); b.foot(RM,45); b.foot(RB,65);`
+- `void raise_front(Builder& b, int leg)`: `b.begin(); b.set(leg,KNEE,60); b.begin(); b.set(leg,ANKLE_J,-45);`
+- `case M_RAISE_RF: wave_prep(b); raise_front(b, RF); break;` (4 passos) · `case M_RAISE_LF: wave_prep(b); raise_front(b, LF); break;` · `case M_WAVE: wave_prep(b); raise_front(b, RF); b.begin(); b.set(RF,HIP,10); b.begin(); b.set(RF,HIP,-30); break;` (6 passos = um ciclo do ByeBye; `start(M_WAVE, 3)` = `ByeBye(3)`). Voltar à pose em pé = `M_SLEEP_POSE` (já existe). Nenhum muda `last_gait_` nem a velocidade.
+- `tools/log2csv.py`: `MOTIONS` ganha `'ZERO','LIE','RAISE_RF','RAISE_LF','WAVE'` na ordem do enum.
+- `tests/pwm.cpp`: `build(M_RAISE_RF)` = 4 passos com exatamente as atribuições acima (motor = perna*3+junta, graus); `build(M_RAISE_LF)` igual trocando RF→LF nos passos 3–4 e idêntico nos 1–2; `build(M_WAVE)` = 6 passos, os 4 primeiros iguais ao RAISE_RF, depois `{RF.hip 10}` e `{RF.hip −30}`; o laço existente sobre todos os `Motion` cobre os limites ±90 e `MAX_STEPS`.
+
+### Socket UDP (`firmware/src/hal/udp.h/.cpp`; não há socket no repo)
+`class UdpSocket { bool open(uint16_t bind_port /*0 = sem bind*/); int recv(void* buf, int cap); /* MSG_DONTWAIT; -1 se nada */ bool send_to(uint32_t ip_be, uint16_t port, const void* buf, int n); void close(); }` com `SOCK_DGRAM`, `SO_REUSEADDR`, `fcntl O_NONBLOCK`; helper `uint32_t ipv4_from_text(const char*)` (retorna 0 se inválido). Sem alocação.
+
+### Enlace (`firmware/src/net/gesture_link.h/.cpp`)
+`struct GesturePacket { uint32_t seq; uint8_t gesture; uint8_t conf; uint8_t flags; };` `enum Gesture { G_NEUTRO=0, G_BRACO_ESQ, G_BRACO_DIR, G_OI };` `class GestureLink { bool open(uint16_t port=5600); void poll(uint32_t now_ms); bool linked(uint32_t now_ms) const; /* último pacote válido há < LINK_TIMEOUT_MS = 1000 */ const GesturePacket& last() const; uint32_t rx() const; uint32_t drops() const; bool have_peer() const; void send_status(uint8_t pose, uint8_t motion, uint8_t linked); }`.
+- `poll`: no máximo **16 `recv` por ciclo**; aceita só 12 B com magic `"AJG1"`; `gesture > 3` vira `G_NEUTRO`.
+- **Resincronização**: `int32_t d = (int32_t)(seq - last_seq_); if (d <= 0 && d > -100) descarta (drops_++); senão aceita e last_seq_ = seq` (cobre reinício do emissor e volta do u32).
+- Guarda o endereço de origem (`recvfrom`) do último pacote válido como *peer*.
+- `send_status` responde ao peer na porta **5601** com `"AJS1" + seq u32 (= last().seq ecoado) + pose + motion + linked + 0`; sem peer, não envia.
+
+### Cérebro `Mimica` (`firmware/src/app/mimica.h`)
+`class Mimica` no padrão de `Demo`: `Mimica(uint8_t speed)`; `Cmd next(const motor::Spider& sp, const net::GesturePacket& g, bool linked)`; `uint8_t pose() const` (`POSE_STAND=0, POSE_RAISED_L=1, POSE_RAISED_R=2`), **derivada de `sp.last_completed()`** (`M_RAISE_LF→RAISED_L`, `M_RAISE_RF→RAISED_R`, `M_SLEEP_POSE|M_STAND→STAND`, outro → mantém); códigos especiais `RAISE_L_REQUEST=0xFB` (→ `M_RAISE_LF`), `RAISE_R_REQUEST=0xFA` (→ `M_RAISE_RF`), `WAVE_REQUEST=0xF9` (→ `M_WAVE` ×3), `LOWER_REQUEST=0xF8` (→ `M_SLEEP_POSE`). Estado: `stood_`, `target_` (gesto estável), `cand_`/`cand_n_`/`cand_seq_` (debounce), `wave_armed_` (inicial `true`), `wave_pending_lower_`. Regras, nesta ordem, a cada ciclo:
+1. Se `sp.aborted()` (tombo/trava): `stood_ = false`, `wave_pending_lower_ = false`, `wave_armed_ = true`; devolve `STOP` (o `main` faz o `wake()` escalonado). Enquanto `!stood_`: `STAND_REQUEST`; `stood_ = true` quando `sp.last_completed() == M_STAND`.
+2. Gesto efetivo do pacote: `flags bit0 ? gesture : G_NEUTRO`; se `!linked` → `G_NEUTRO`. Um gesto ≠ `G_NEUTRO` só vira `target_` depois de **3 pacotes consecutivos** com o mesmo gesto, `seq` diferentes e `conf >= 60`; `G_NEUTRO` vira `target_` depois de 3 pacotes consecutivos `neutro` **sem exigir `conf`**; `!linked` vira `target_ = G_NEUTRO` na hora. Se `target_ != G_OI` → `wave_armed_ = true`.
+3. Se `sp.busy()`: devolve o **código especial do movimento em curso** (`sp.current()`: `M_STAND→STAND_REQUEST`, `M_RAISE_LF→0xFB`, `M_RAISE_RF→0xFA`, `M_WAVE→0xF9`, `M_SLEEP_POSE→0xF8`; outro → `STOP`). Nunca `STOP` durante o WAVE: `STOP` faria `stop_after_cycle()` (`main.cpp:246-248`) e cortaria os 3 ciclos.
+4. Se `wave_pending_lower_` e `sp.last_completed() == M_WAVE`: `LOWER_REQUEST`, `wave_pending_lower_ = false` (o `Reset()` que a Terasic sempre faz após o `ByeBye`, `CSpider.cpp:715-716`) — **antes de qualquer outro pedido**, independente do alvo.
+5. **Espelho:** `G_BRACO_DIR` quer `POSE_RAISED_L`; `G_BRACO_ESQ` quer `POSE_RAISED_R`; `G_NEUTRO` e `G_OI` querem `POSE_STAND`.
+6. Se `pose() != POSE_STAND` e a pose desejada é diferente: `LOWER_REQUEST`.
+7. Se `pose() == POSE_STAND` e a pose desejada é `POSE_RAISED_x`: `RAISE_x_REQUEST`.
+8. Se `pose() == POSE_STAND` e `target_ == G_OI` e `wave_armed_` e `!wave_pending_lower_`: `WAVE_REQUEST`, `wave_armed_ = false`, `wave_pending_lower_ = true`.
+9. Senão `STOP`.
+
+**Invariante a preservar na implementação e no teste:** a regra 4 (LOWER pendente após o WAVE) vem **antes** das regras 5–8, porque entre o fim do `M_WAVE` e o fim do `M_SLEEP_POSE` a `pose()` derivada já vale `STAND` com a RF ainda no ar.
+
+### Integração (`firmware/src/app/main.cpp`)
+- Flag `--mimica [--port 5600]` (padrão literal; o endereço do Pi é o peer do último pacote, sem flag de IP); rejeitar `--mimica` junto com `--demo` ou `--policy` (`return 2`); `main.cpp:122` passa a `if (mode == STAND && max_s == 0 && !use_mimica) max_s = 30;` (`--mimica` sem limite de tempo); linha de uso: `--mimica [--port N]: copia gestos recebidos por UDP do Pi (S13); use --sensors 0x20`.
+- Abre `GestureLink` **antes de `bridge.open()`** (falha → `return 1` com `mimica: porta 5600 ocupada/indisponível`, sem tocar no hardware).
+- No ciclo: `link.poll(now_ms)` **antes** do cérebro; `desired = mimica.next(spider, link.last(), link.linked(now_ms))`.
+- Os 4 códigos novos entram no mesmo bloco dos especiais (`probe.action = CROUCH`; despacho `start(M_RAISE_LF,1)`, `start(M_RAISE_RF,1)`, `start(M_WAVE,3)`, `start(M_SLEEP_POSE,1)` só com `!spider.busy()`; durante `busy` o código especial é ignorado, como o `STAND_REQUEST` já é).
+- A cada 5 ciclos: `link.send_status(mimica.pose(), spider.current(), linked)`.
+- Imprime `mimica: link ok` / `mimica: link perdido` nas transições e `mimica: start <nome do Motion>` a cada despacho (com `now_ms`).
+- Watchdog da medula, kick e saída inalterados.
+
+### Emissor de bancada (`pi/mimica/tools/gesture_send.py`; vai no `deploy.sh`; só stdlib; roda no Pi ou no PC)
+`gesture_send.py --de0 10.0.0.2 [--port 5600] braco_dir:3 oi:2 neutro:2 …` envia o gesto a 10 Hz pelo tempo indicado (conf 90, flags 1), imprimindo os status `AJS1` recebidos na 5601 com o instante local. Para o lab sem câmera.
+
+### Testes de host (`tests/mimica.cpp`, padrão `CHECK`)
+- (a) `GestureLink` com um socket real em `127.0.0.1:56000`: pacote válido → `last()`; magic errado e 11 B → ignorados e `drops()` conta; seq 5,6,7 e depois **seq 1 aceito** (reinício); seq 7 e depois 6 **descartado**; 40 datagramas enfileirados → `poll` consome 16 por chamada; `linked()` vira falso após 1000 ms simulados; `send_status` sem peer não envia e com peer entrega `"AJS1"` com o seq ecoado.
+- (b) `Mimica` com `Spider` + `FakeRegs` (extrair de `tests/pwm.cpp` para `tests/fake_regs.h` e usar nos dois) num **harness que emula o despacho do `main`**: a cada ciclo, `cmd = mimica.next(...)`; se `cmd.action` é código especial e `!spider.busy()`, `spider.start(motion correspondente, repeats, t)`; `regs.settle(); t += 20; spider.tick(t)`. Casos: levanta primeiro; `G_BRACO_DIR` ×3 → `RAISE_L_REQUEST`, depois o código `0xFB` (não `STOP`) enquanto `busy`; `G_NEUTRO` ×3 (`flags=0`, `conf=0`) → `LOWER_REQUEST`; `G_BRACO_ESQ` ×3 com pose L → `LOWER_REQUEST` e, quando `last_completed()==M_SLEEP_POSE`, `RAISE_R_REQUEST`; `G_OI` ×3 → `WAVE_REQUEST` uma vez, `0xF9` durante os 18 passos (o `Spider` completa 3 ciclos), depois `LOWER_REQUEST`, e nenhum novo WAVE enquanto `G_OI` continua; `BRACO_ESQ` → pose R, depois `G_OI` → `LOWER` e **depois `WAVE`** (acena após braço levantado); alvo muda para `BRACO_DIR` durante o WAVE → primeiro `LOWER`, só depois `RAISE_L`; `linked=false` com pose levantada → `LOWER_REQUEST`; 2 pacotes iguais + 1 diferente → nada muda; `aborted()` → `STOP` e depois `STAND_REQUEST`.
+
+### Rede da DE0 (passo 6; orquestrador, pela UART)
+1. `tools/uart.py run 'cat /etc/network/interfaces'` — `unverified — confirm first`.
+2. Se tiver `iface eth0 inet dhcp`: `cp /etc/network/interfaces /etc/network/interfaces.orig` e trocar por `iface eth0 inet static` + `address 10.0.0.2` + `netmask 255.255.255.0` (sem gateway); `ifdown eth0; ifup eth0`; conferir `ifconfig eth0` = `10.0.0.2`.
+3. Se o arquivo não existir ou a rede subir por outro script: não editar o boot; criar `tools/board-net.sh` que roda `ifconfig eth0 10.0.0.2 netmask 255.255.255.0 up` pela UART, e documentar que ele deve ser rodado a cada boot da placa.
+4. Em todos os casos, `tools/board-net.sh status` imprime `ifconfig eth0`. Teste: do Pi, `ping -c3 10.0.0.2` com o cabo ligado Pi `eth0` ↔ DE0 RJ45.
+
+### Revisão (passo 7)
+`reviewer` (Opus) com `.claude/agents/reviewer-seguranca.md` sobre o `git diff` dos passos 4–5. Pontos obrigatórios: ângulos dentro de ±90 e pulsos 25 000–125 000; o aceno/levantar só dispara com a aranha ociosa e em pé; nenhum caminho em que o link mande a aranha andar; link perdido → pata baixa; `recv` não bloqueante e sem alocação no laço; tratamento de pacotes malformados; códigos especiais passam pela `safety.filter` como `CROUCH`. REPROVADO → correções por `task` (Sonnet) → rechecagem dos bloqueios → repetir até APROVADO.
+
+## Critérios de aceite
+- [PC] `make -C firmware clean && make -C firmware test` → `pwm/spider: 0 falhas`, `mimica: 0 falhas`, `testes ok`; as 3 mutações da Verificação 4 são acusadas.
+- [PC] `tools/cross-build.sh` → `ELF 32-bit … ARM … statically linked`.
+- [PC] `reviewer` (passo 7) termina com APROVADO.
+- [LAB] Rede: do Pi, `ping -c3 10.0.0.2` → 0 % perda.
+- [LAB] `gesture_send.py` faz a aranha levantar a pata certa (espelho: `braco_dir` → pata da frente **esquerda**; `braco_esq` → **direita**) e acenar 3× (18 passos; o status AJS1 mostra `M_WAVE` durante todo o aceno) e voltar.
+- [LAB] **Link perdido com a pata no ar** (`Ctrl-C` no sender durante o último `braco_dir`): a placa imprime `mimica: link perdido` e `mimica: start M_SLEEP_POSE` com `now_ms` **≤ 1,1 s** após o último pacote enviado, e a pata chega ao chão em **≤ 3 s** (a `--speed 30`, o `reset_pose` leva ~1,1 s).
+- [LAB] Rodar o sender de novo (seq volta a 1) → a aranha obedece sem reiniciar o firmware.
+- [LAB] Tempo de reação medido com o status AJS1: gesto estável → `start` do movimento (registrar).
+
+## Verificação
+Em `/home/luis/dev/aracno_jorge`, pelo orquestrador, ao fim de cada passo.
+1. **Passos 4–5 (PC)**: `make -C firmware clean && make -C firmware test` → `pwm/spider: 0 falhas`, `mimica: 0 falhas`, `testes ok`. Mutações (restaurar depois): (a) em `M_RAISE_LF` usar `RF` → `pwm/spider` acusa; (b) debounce de 3 → 1 em `Mimica` → `mimica` acusa "2 pacotes + 1 diferente"; (c) `linked` ignorado → `mimica` acusa "link perdido → LOWER". `tools/cross-build.sh` → `ELF 32-bit … ARM … statically linked`.
+2. **Passo 7**: `reviewer` termina com APROVADO.
+3. **Passo 6 (LAB)**: do Pi, `ping -c3 10.0.0.2` → 0 % perda.
+4. **Passo 5 (LAB, SMK ligada, bateria carregada, aranha no chão)**: placa com `./aracno --mimica --sensors 0x20 --speed 30`; do Pi, `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:3 braco_dir:30` → a aranha levanta a pata **esquerda**, baixa, levanta a **direita**, acena 3× (18 passos; o status AJS1 mostra `M_WAVE` durante todo o aceno) e volta; durante o último `braco_dir` (pata esquerda no ar) dar `Ctrl-C` no sender → a placa imprime `mimica: link perdido` e `mimica: start M_SLEEP_POSE` com `now_ms` ≤ 1,1 s após o último pacote enviado (comparar com o instante impresso pelo sender) e a pata chega ao chão em ≤ 3 s. Depois rodar o sender de novo (seq volta a 1) → a aranha obedece sem reiniciar o firmware.
+
+## Plano
+Todos os passos de firmware são `núcleo` (ADR-008): servos, segurança e rede no laço; Sonnet escreve, Opus revisa; **nenhum commit de firmware antes do APROVADO do passo 7**.
+4. `núcleo` — movimentos `M_RAISE_RF/M_RAISE_LF/M_WAVE`, `log2csv.py`, `tests/pwm.cpp`. Commit `firmware: movimentos de mímica M_RAISE_RF/M_RAISE_LF/M_WAVE (porte do ByeBye da Terasic)`.
+5. `núcleo` — `hal/udp`, `net/gesture_link`, `app/mimica.h`, `--mimica` no `main.cpp`, `tests/mimica.cpp`, `tests/fake_regs.h`, `pi/mimica/tools/gesture_send.py`. Só depois do 4 (os dois mexem em `tests/pwm.cpp`; o 5 usa os nomes do enum do 4). Commit `firmware: --mimica — receptor UDP de gestos (AJG1), cérebro Mimica, status AJS1` + `pi: tools/gesture_send.py` (dois arquivos no mesmo commit).
+6. Rede da DE0 (orquestrador, UART) — `tools/board-net.sh`. Commit `tools: board-net.sh — IP fixo 10.0.0.2 na eth0 da DE0`.
+7. `núcleo` — revisão Opus dos passos 4–5 antes de qualquer commit de firmware.
+
+## Contingências
+- **`/etc/network/interfaces` da DE0 ausente/diferente** → `tools/board-net.sh` a cada boot (passo 6.3).
+- **Aranha derruba a SMK ao levantar com a carga a bordo** → ver [[20-Specs/S14-montagem-minima-e-demo]].
+- **Professor exige reconhecimento na FPGA** → a ADR-012 já registra que a FPGA mantém PWM/cabeça/watchdog; extensão fora deste plano: a cabeça seguir a pessoa pela medula com a profundidade da R200.
+
+## Evidência
+Pendente. Colar aqui: saída de `make -C firmware test` e das mutações; `file` do ELF cross; veredito do `reviewer`; `/etc/network/interfaces` lido (ou `board-net.sh`); `ping`; saída do `gesture_send.py` e do `--mimica` no lab (com `now_ms`); tempo de reação medido. Sem evidência, status não vira "concluída".

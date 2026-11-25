@@ -1,5 +1,5 @@
 ---
-status: em-andamento
+status: suspensa
 origem: [[10-Decisoes/ADR-011-pi-ros-visao-na-fpga]]
 depende: [[20-Specs/S08-fpga-gpio0-display-cabeca]], [[20-Specs/S10-enlace-pi-de0]]
 ---
@@ -208,6 +208,8 @@ Sugestões não bloqueantes da revisão Opus (`RevisaoS11`, `RevisaoPasso5`), pa
 - **Cadência mínima:** `--hz` passou a aceitar 20..200 (antes 10..200), porque o watchdog de 100 ms com laço a 10 Hz dispararia sozinho (bloqueio da revisão, corrigido em `730e16b`).
 
 ## Evidência
+> **Suspensa (2026-11-25, [[10-Decisoes/ADR-012-mimica-pose-no-pi]]):** visão da medula sem uso após ADR-012; watchdog e caminho PWM continuam em uso; [LAB] do watchdog com servos (`stand` + `kill -STOP`) pendente.
+
 ### [PC] 2026-11-09 — commits `e9c5fe9`, `7c8bf1f`, `2751e50`, `730e16b`
 Escrito por Sonnet (subagentes `task`); revisado por Opus (`reviewer`): passos 4, 6 e 7 **REPROVADO** (cadência `--hz 10` × watchdog de 100 ms) → corrigido → **APROVADO**; passo 5 **APROVADO** sem bloqueios.
 

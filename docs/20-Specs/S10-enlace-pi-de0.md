@@ -1,5 +1,6 @@
 ---
-status: rascunho
+status: substituída
+substituída por: [[20-Specs/S13-enlace-gestos-e-firmware-mimica]]
 origem: [[10-Decisoes/ADR-011-pi-ros-visao-na-fpga]]
 ---
 # S10 — Enlace Pi ↔ DE0: profundidade da R200 para a FPGA e resultado de volta

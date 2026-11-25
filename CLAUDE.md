@@ -4,9 +4,9 @@ Hexápode Terasic Spider (18× MG996R) + DE0-Nano-SoC (Cyclone V: FPGA + ARM Cor
 Todo código é escrito pela IA. Luiz e Felipe decidem, medem no lab e revisam. Responda sempre em português.
 
 ## Decisões fechadas (não reabrir; detalhes em docs/10-Decisoes/)
-- Sem troca de Linux na DE0, sem voz, sem SLAM na DE0. Visão: Raspberry Pi 4 + RealSense R200, ROS 2 só no Pi; reconhecimento na FPGA; a DE0 decide e move, com firmware C++ estático (ADR-011). LiDAR Mapper: proposta no acréscimo da ADR-011, ainda não decidida (ADR-003 continua valendo para SLAM).
+- Sem troca de Linux na DE0, sem voz, sem SLAM, sem LiDAR. Visão: Raspberry Pi 4 + RealSense R200; pose + classificador de gestos no Pi; a DE0 recebe o gesto por UDP, decide e move (ADR-012). A FPGA faz PWM, cabeça e watchdog de servos (S11).
 - Marcha é a da Terasic (CSpider). A IA aprende a DECIDIR, não a andar.
-- IA = política pequena treinada no PC (sim/ + teleoperação), exportada como `weights.h`, inferida em C++.
+- IA = política pequena treinada no PC (sim/ + teleoperação), exportada como `weights.h`, inferida em C++. Mais o classificador de gestos no Pi (S12).
 - Camada de segurança fixa acima da política. Chave da Servo Motor Card = E-stop.
 - Cabeça pan/tilt (2× MG90S) com display SPI, VL53L1X frontal, BH1750 ×2; VL53L1X para o chão; PIR no corpo.
 - Rota de barramento (HPS vs FPGA) decidida pelo S01 (dia 1 na UART). Até lá, não assumir `/dev/i2c-1` nem `/dev/spidev`.

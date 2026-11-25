@@ -1,6 +1,6 @@
 # aracno-fpga — mapa
 
-Aranha Terasic Spider + DE0-Nano-SoC, cabeça pan/tilt com rosto, IA de decisão. Sem troca de Linux na DE0, sem voz, sem SLAM na DE0. Visão: Raspberry Pi 4 + RealSense R200, ROS 2 só no Pi; reconhecimento na FPGA; a DE0 decide e move, com firmware C++ estático (ADR-011). LiDAR Mapper: proposta no acréscimo da ADR-011, ainda não decidida (ADR-003 continua valendo para SLAM).
+Aranha Terasic Spider + DE0-Nano-SoC, IA de decisão, demo de mímica. Sem troca de Linux na DE0, sem voz, sem SLAM, sem LiDAR. Visão: Raspberry Pi 4 + RealSense R200; pose + classificador de gestos no Pi; a DE0 recebe o gesto por UDP, decide e move (ADR-012). A FPGA faz PWM, cabeça e watchdog de servos (S11).
 
 ## Como usar este vault
 1. Ideia nova → nota em [[00-Inbox]] (texto livre).
@@ -15,13 +15,15 @@ Aranha Terasic Spider + DE0-Nano-SoC, cabeça pan/tilt com rosto, IA de decisão
 - Visão e prompt mestre: [[20-Specs/S00-visao]]
 - Dia 1 e toolchain: [[20-Specs/S01-dia-1-uart]] ✅ · [[20-Specs/S02-toolchain-hello-world]] ✅ · [[30-Medicoes/dia-1]]
 - Último marco: [[20-Specs/S11-medula-fpga]] testada na placa (0 divergências, watchdog 101 ms) — [[50-Diario/2026-11-11-pi-r200-lidar-medula]]
-- Próximo passo humano: teste com servos da S11; confirmar ADR-011 com Felipe e professor; comprar adaptador USB-Ethernet e power bank ([[Compras]])
-- Próximo passo IA: [[20-Specs/S10-enlace-pi-de0]] (enlace Pi↔DE0) e a seção "Pendente" da S11
+- Pivô atual: **mímica** ([[10-Decisoes/ADR-012-mimica-pose-no-pi]]) — a aranha copia braço levantado e aceno vistos pela R200 no Pi
+- Próximo passo humano: gravar os gestos (S12), cabo Ethernet Pi↔DE0, teste no chão da S13, power bank e suporte da R200 (S14); confirmar ADR-012 com Felipe e professor ([[Compras]])
+- Próximo passo IA: [[20-Specs/S12-pose-e-gestos-no-pi]] (pose e gestos no Pi) e [[20-Specs/S13-enlace-gestos-e-firmware-mimica]] (enlace e firmware de mímica)
 
 ## Specs
 - [[20-Specs/S00-visao]] · [[20-Specs/S01-dia-1-uart]] · [[20-Specs/S02-toolchain-hello-world]]
 - [[20-Specs/S03-firmware-base-e-seguranca]] (em andamento) · [[20-Specs/S04-display-rosto-balao]] (aprovada) · [[20-Specs/S05-simulador-e-politica]] (em andamento) · [[20-Specs/S06-cabeca-pan-tilt]] (rascunho)
-- [[20-Specs/S08-fpga-gpio0-display-cabeca]] · [[20-Specs/S09-camera-ov7670]] (suspensa) · [[20-Specs/S10-enlace-pi-de0]] (rascunho) · [[20-Specs/S11-medula-fpga]] (em andamento)
+- [[20-Specs/S08-fpga-gpio0-display-cabeca]] · [[20-Specs/S09-camera-ov7670]] (suspensa) · [[20-Specs/S10-enlace-pi-de0]] (substituída) · [[20-Specs/S11-medula-fpga]] (suspensa)
+- [[20-Specs/S12-pose-e-gestos-no-pi]] (aprovada) · [[20-Specs/S13-enlace-gestos-e-firmware-mimica]] (aprovada) · [[20-Specs/S14-montagem-minima-e-demo]] (aprovada)
 
 ## Decisões
 - [[10-Decisoes/ADR-001-sem-placa-companheira]]
@@ -34,6 +36,7 @@ Aranha Terasic Spider + DE0-Nano-SoC, cabeça pan/tilt com rosto, IA de decisão
 - [[10-Decisoes/ADR-008-papeis-dos-modelos]]
 - [[10-Decisoes/ADR-010-camera-na-fpga]]
 - [[10-Decisoes/ADR-011-pi-ros-visao-na-fpga]]
+- [[10-Decisoes/ADR-012-mimica-pose-no-pi]]
 
 ## Fontes
 - [[40-Fontes/hardware]] · [[40-Fontes/fontes-externas]]
