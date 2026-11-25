@@ -24,6 +24,11 @@ enum Motion {
     M_SLEEP_POSE,   // Reset (pose neutra em pé)
     M_ZERO,         // CSpider::Init sozinho: 18 juntas a 0° (1,5 ms), uma por vez; encaixe de braços (horn)
     M_LIE,          // CSpider::Init + início do Standup: barriga no chão (joelho 90°, tornozelo 45°), sem erguer
+    // Mímica (S13). Porte de CSpider::ByeBye (CSpider.cpp:564-591); voltar à pose em pé = M_SLEEP_POSE (RF no ar) ou M_LOWER_LF (LF no ar).
+    M_RAISE_RF,     // ByeBye passos 1-4: prepara os 4 apoios e levanta a pata da frente direita (joelho 60, tornozelo -45)
+    M_RAISE_LF,     // igual a M_RAISE_RF com a pata da frente esquerda
+    M_WAVE,         // ByeBye completo (6 passos = 1 ciclo): levantar RF e balançar o quadril 10° ↔ -30°; start(M_WAVE, 3) = ByeBye(3)
+    M_LOWER_LF,     // Reset espelhado (CSpider::Reset com os pares trocados de lado) para baixar LF primeiro
     N_MOTIONS
 };
 

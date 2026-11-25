@@ -104,9 +104,11 @@ void init_pose(Builder& b) {
 }
 
 // CSpider::Reset: pares de pernas (i, 5-i): joelho 60 + quadril base + tornozelo 45; depois joelho 45.
-void reset_pose(Builder& b) {
-    for (int i = 0; i < 3; ++i) {
-        int j = 5 - i;
+// left_first = Reset espelhado (pares trocados de lado: (LF,RB), (LM,RM), (LB,RF)): a perna LF desce no 1º par.
+void reset_pose(Builder& b, bool left_first = false) {
+    for (int k = 0; k < 3; ++k) {
+        int i = left_first ? 3 + k : k;
+        int j = left_first ? 2 - k : 5 - k;
         b.begin();
         b.set(i, KNEE, KNEE_UP); b.set(j, KNEE, KNEE_UP);
         b.set(i, HIP, hip0[i]);  b.set(j, HIP, hip0[j]);
@@ -114,6 +116,20 @@ void reset_pose(Builder& b) {
         b.begin();
         b.set(i, KNEE, KNEE_DOWN); b.set(j, KNEE, KNEE_DOWN);
     }
+}
+
+// CSpider::ByeBye passos 1-2: afasta os quadris de trás/meio e firma os 4 apoios (LM, LB, RM, RB).
+void wave_prep(Builder& b) {
+    b.begin(); b.set(LB, HIP, HIP_B - 20); b.set(RB, HIP, HIP_B - 20);
+               b.set(LM, HIP, HIP_M + 20); b.set(RM, HIP, HIP_M + 20);
+    b.begin(); b.foot(LM, KNEE_DOWN); b.foot(LB, KNEE_DOWN + DANCE);
+               b.foot(RM, KNEE_DOWN); b.foot(RB, KNEE_DOWN + DANCE);
+}
+
+// CSpider::ByeBye passos 3-4: joelho a 60 e tornozelo a -45 (Ankle_Base - 90) da pata da frente.
+void raise_front(Builder& b, int leg) {
+    b.begin(); b.set(leg, KNEE, KNEE_UP);
+    b.begin(); b.set(leg, ANKLE_J, ANKLE - 90);
 }
 
 }  // namespace
@@ -158,6 +174,16 @@ int Spider::build(Motion m, Step* out) {
         break;
     case M_SLEEP_POSE:
         reset_pose(b); break;
+    case M_LOWER_LF:
+        reset_pose(b, true); break;
+    case M_RAISE_RF: wave_prep(b); raise_front(b, RF); break;
+    case M_RAISE_LF: wave_prep(b); raise_front(b, LF); break;
+    case M_WAVE:
+        // ByeBye passos 5-6: quadril RF = HipF_Base+30 e depois HipF_Base-10.
+        wave_prep(b); raise_front(b, RF);
+        b.begin(); b.set(RF, HIP, HIP_F + 30);
+        b.begin(); b.set(RF, HIP, HIP_F - 10);
+        break;
     default:
         break;
     }

@@ -20,7 +20,7 @@ REC_SIZE = struct.calcsize(REC_FMT)
 
 ACTIONS = ['STOP', 'FORWARD', 'BACKWARD', 'TURN_LEFT', 'TURN_RIGHT', 'CROUCH', 'LUNGE', 'HEAD_LEFT', 'HEAD_RIGHT']
 REASONS = ['ok', 'estop', 'travado', 'obsoleto', 'tombo', 'borda', 'obstaculo']
-MOTIONS = ['NONE', 'STAND', 'FORWARD', 'BACKWARD', 'ROTATE_L', 'ROTATE_R', 'TILT_F', 'TILT_B', 'TILT_L', 'TILT_R', 'TILT_N', 'CROUCH', 'LUNGE', 'SLEEP_POSE']
+MOTIONS = ['NONE', 'STAND', 'FORWARD', 'BACKWARD', 'ROTATE_L', 'ROTATE_R', 'TILT_F', 'TILT_B', 'TILT_L', 'TILT_R', 'TILT_N', 'CROUCH', 'LUNGE', 'SLEEP_POSE', 'ZERO', 'LIE', 'RAISE_RF', 'RAISE_LF', 'WAVE', 'LOWER_LF']
 
 
 def name(table, i):
