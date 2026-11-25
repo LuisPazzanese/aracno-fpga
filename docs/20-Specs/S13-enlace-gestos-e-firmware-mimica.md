@@ -136,4 +136,28 @@ Escrito por Sonnet (subagentes `task`); revisado por Opus (`reviewer`): **REPROV
 - Com o cabo Pi↔DE0: do Pi, `ping -c3 10.0.0.2` → **3/3, 0 % de perda**, rtt 0,78–1,57 ms. A DE0 mostra `UP BROADCAST RUNNING`. A internet do Pi pelo Wi-Fi continua ok. Depois de uma queda e religamento da placa, o IP fixo voltou sozinho (`ping` 2/2).
 - Firmware `a43191b` (+ comentário) enviado por `tools/uart.py push`: 226 796 B, md5 `33861402…` igual ao do PC. `./aracno --mimica --demo stand` → `--mimica não combina com --demo nem --policy`.
 - **Duas quedas de energia** ao iniciar `./aracno --mimica --sensors 0x20 --speed 30` (19:32 e 19:38). A DE0 era alimentada pela SMK/bateria (3 LEDs). A UART ficou muda e o `/dev/ttyUSB0` foi recriado. Na 2ª queda, **o Pi caiu junto**: ele também estava na energia da aranha. Nenhuma linha do `aracno` chegou pela UART, e o emissor não recebeu AJS1. Diagnóstico provável [INFERÊNCIA]: corte do CPLD da SMK no pico do `M_STAND` (mesma classe de 2026-10-29). **Não é falha do `--mimica`**: o firmware nem chegou a imprimir.
-- Pendente: rodar de novo com a bateria carregada (ou fonte de bancada na SMK) e **o Pi em fonte própria**; para testar só rede e lógica, DE0 no jack 5 V e SMK desligada.
+
+### [LAB] 2026-11-25 ~19:55 — `--mimica` na placa com servos, aranha **no chão**, outra bateria
+O Pi ficou fora do ar depois das quedas, então o emissor rodou **na própria DE0**: um script perl de ~15 linhas, sem módulos (`socket(S,2,2,0)`, AJG1 `pack('V C C C C')`, 10 Hz para `127.0.0.1:5600`). O caminho de rede, debounce, link e despacho é o mesmo; só o peer é `127.0.0.1`, e o AJS1 vai para a 5601 local, onde ninguém escuta. Comando: `./aracno --mimica --sensors 0x20 --speed 30 --max-s 62`; emissor 1 `braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:4 braco_dir:8` (seq 1–230), pausa de 5 s, emissor 2 `neutro:2 braco_esq:4 neutro:4` (seq **1**–100). Log da placa (`aracno rev=d4705ea`, conteúdo de `a43191b`):
+```
+mimica: start M_STAND t=400771
+[412751 ms] mimica: link ok
+mimica: start M_RAISE_LF t=412951      <- braco_dir (espelho), 200 ms = 3 pacotes
+mimica: start M_LOWER_LF t=415951      <- neutro
+mimica: start M_RAISE_RF t=417951      <- braco_esq
+mimica: start M_SLEEP_POSE t=420971    <- oi: baixa a RF primeiro
+mimica: start M_WAVE t=422951          <- aceno x3 (4,3 s)
+mimica: start M_SLEEP_POSE t=427271    <- regra 4 (Reset após o ByeBye)
+mimica: start M_RAISE_LF t=429251      <- braco_dir
+[436691 ms] mimica: link perdido
+mimica: start M_LOWER_LF t=436691      <- emissor parou com a LF no ar
+[440791 ms] mimica: link ok             <- emissor reiniciado em seq 1: aceito
+mimica: start M_RAISE_RF t=443011
+mimica: start M_SLEEP_POSE t=447011
+[451711 ms] mimica: link perdido
+tempo máximo atingido
+ciclos=3100 periodo nominal=20000 us p50=20000 us p99=20000 us max=20025 us timeouts_passo=0 erros_i2c=0
+```
+- **Link perdido:** o emissor 1 durou 23 s (`t=…710` → `…733`) a partir do `link ok` em 412751, então o último pacote saiu em ≈ 435,7 s. `link perdido` + `start M_LOWER_LF` em 436691, **≈ 0,95 s** depois (critério ≤ 1,1 s: **ok**).
+- **Visual (Luiz):** levantou; a 1ª pata a subir foi a da frente **esquerda**; depois a **direita**; **acenou 3×** com a direita e baixou; no fim a esquerda **baixou sozinha** quando o emissor parou, em "uns 2 segundos" (critério ≤ 3 s: **ok**). Nenhuma vez as duas dianteiras ficaram no ar; sem trancos. Aranha no chão, com outra bateria; sem queda de energia.
+- **Ainda falta:** o mesmo roteiro com o `gesture_send.py` **no Pi pelo cabo**, com o AJS1 recebido e impresso no Pi; e o tempo de reação pelo AJS1. O Pi ficou fora do ar desde a queda das 19:38.
