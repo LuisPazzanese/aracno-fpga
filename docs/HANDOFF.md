@@ -39,9 +39,9 @@ flowchart LR
 | S09 câmera OV7670 | **suspensa** | RTL/firmware prontos; a câmera não respondeu (3,3 V provável). Substituída pela R200 (ADR-011) |
 | S10 enlace Pi↔DE0 (profundidade) | **substituída** | pela S13 (ADR-012) |
 | S11 medula na FPGA | **suspensa** | implementada e testada na placa (ver §4). Watchdog e PWM em uso; visão sem uso. Falta o teste com servos |
-| S12 pose e gestos no Pi | aprovada | `pi/mimica/` pronto e no Pi (mediapipe 0.10.18); faltam gravar gestos, treinar e medir fps com pessoa |
-| S13 enlace de gestos + firmware de mímica | aprovada | `--mimica`, `M_RAISE_RF/LF`, `M_WAVE`, `M_LOWER_LF`, receptor UDP; revisado (Opus APROVADO). Falta o lab |
-| S14 montagem mínima e demo | aprovada | suporte da R200 em OpenSCAD (`pi/mimica/suporte_r200.*`); falta medir, imprimir, montar e gravar o vídeo |
+| S12 pose e gestos no Pi | aprovada | `pi/mimica/` no Pi; **6,5–8,5 fps com pessoa** (critério ok), sem `--rotate`; sessão **s1 (luiz) gravada** e commitada; falta a s2 para treinar/testar (meta 0,90; preliminar dentro da s1: 0,865) |
+| S13 enlace de gestos + firmware de mímica | aprovada | revisado (Opus APROVADO); **[LAB] na placa com a aranha no chão**: espelho, aceno ×3, link perdido → `M_LOWER_LF` em 0,95 s, AJS1 no Pi, reação ~240 ms. DE0 em 10.0.0.2 fixo. Falta um roteiro inteiro pelo Pi com bateria cheia |
+| S14 montagem mínima e demo | aprovada | suporte com as medidas reais (furos 60 mm, R200 130×20×10), PNGs vistas; impressão em 2026-11-26; depois montar, `stand` com carga e vídeo |
 
 ## 4. Trabalho anterior: S11 "medula" (2026-11-06 a 2026-11-11)
 Bloco Verilog `fpga/medula/medula.v` na ponte LW em `0x20000` (span `0x20000`, ID `0x4D454431` "MED1"), entre as saídas dos 20 PWMs da Terasic e os pinos:
@@ -101,14 +101,12 @@ Medições de 2026-11-06 em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
 - C++11, sem exceções/RTTI, sem alocação no laço, binário estático. Português em tudo. Citar fonte; o resto é `[INFERÊNCIA]`.
 
 ## 10. Próximos passos sugeridos (em ordem)
-1. **[LAB] Energia do Pi:** `get_throttled = 0x50000` → trocar a fonte/cabo por 5 V/3 A oficial e medir de novo (`sudo reboot`, rodar `run.py`, `vcgencmd get_throttled` = `0x0`). O fps da S12 depende disso.
-2. **[LAB] S12 ao vivo:** com uma pessoa a ~2 m, `run.py --no-send --preview 8080 --classifier rules` → `fps=` ≥ 6 (senão `--width 320 --height 240 --det-every 2`), pessoa **de pé** no preview (senão `--rotate 180`), `braco_dir`/`oi` reconhecidos.
-3. **[LAB] Rede da DE0 (S13 passo 6):** UART ligada; `tools/board-net.sh status`; se tiver `iface eth0 inet dhcp`, `tools/board-net.sh persist`, senão `tools/board-net.sh up` a cada boot; cabo Pi↔DE0; do Pi `ping -c3 10.0.0.2`.
-4. **[LAB] S13 na placa:** `tools/cross-build.sh`, `python3 tools/uart.py push firmware/build/aracno /home/root/aracno`; SMK ligada, bateria carregada, aranha no chão: `./aracno --mimica --sensors 0x20 --speed 30` e, do Pi, `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:3 braco_dir:30` (roteiro e critérios na S13, Verificação 4).
-5. **[LAB] Dados e treino (S12 passo 8):** 2 pessoas × 2 sessões × 4 gestos × 60 s com `record.py`; no PC `train.py --train s1 --test s2` → acurácia ≥ 0,90.
-6. **[LAB] Montagem (S14):** medir `FURO_DIST` no acrílico e a R200 com paquímetro, aprovar as PNGs, imprimir `suporte_r200.stl`, power bank ≥ 5 V/3 A, velcro; `stand` com tudo a bordo sem corte da SMK.
-7. **Demo e vídeo (S14 passo 10)** e confirmação da ADR-012 com Felipe e professor.
-8. Fora da mímica: teste `stand` + `kill -STOP` com servos (fecha o [LAB] do watchdog da S11).
+1. **[LAB] Carregar a bateria da aranha.** Em 2026-11-25 ela fez o roteiro inteiro uma vez e depois cortou duas vezes (WARN vermelho na SMK). O Pi fica **sempre** na fonte própria.
+2. **[LAB] Imprimir `pi/mimica/suporte_r200.stl`** (PLA, 4 perímetros, 30 %, deitado como sai do STL), parafusos M3x12 + porca; R200 com fita dupla-face; Pi + power bank com velcro, perto do centro. Conferir a frente com `./aracno --demo walk 2 --sensors 0x20`. Depois: `./aracno --demo stand --sensors 0x20 --speed 20 --max-s 12` com tudo a bordo, sem WARN, `vcgencmd get_throttled` = `0x0`.
+3. **[LAB] Roteiro inteiro da S13 pelo Pi** (bateria cheia): placa `./aracno --mimica --sensors 0x20 --speed 30`; Pi `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:4 braco_dir:8`. Esperar ~40 s depois de ligar a DE0 antes de usar a UART (senão ela para no U-Boot; `boot` resolve).
+4. **[LAB] s2 e treino (S12 passo 8):** outro dia/roupa, idealmente o Felipe também. **Conferir o enquadramento antes de gravar** (README). `rsync -a aracno-pi:~/mimica/data/ pi/mimica/data/`; no PC (venv Python 3.12) `train.py --train s1 --test s2` → ≥ 0,90; `deploy.sh` leva o `model/` ao Pi. Até lá, `run.py --classifier rules`.
+5. **Demo e vídeo (S14 passo 10)**, roteiro de 6 passos; vídeo em `~/dev/aracno_media/`, sha256 na S14. Confirmar a ADR-012 com Felipe e professor.
+6. Fora da mímica: teste `stand` + `kill -STOP` com servos (fecha o [LAB] do watchdog da S11).
 
 ## 11. Histórico resumido
 | Data | Marco |
