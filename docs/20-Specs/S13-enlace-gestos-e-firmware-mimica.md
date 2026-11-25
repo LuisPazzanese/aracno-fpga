@@ -60,6 +60,13 @@ A DE0 recebe do Pi, por UDP em cabo direto (IPs fixos 10.0.0.1 ↔ 10.0.0.2), o 
 
 **Invariante a preservar na implementação e no teste:** a regra 4 (LOWER pendente após o WAVE) vem **antes** das regras 5–8, porque entre o fim do `M_WAVE` e o fim do `M_SLEEP_POSE` a `pose()` derivada já vale `STAND` com a RF ainda no ar.
 
+### Desvios aceitos na revisão (passo 7, Opus)
+- **`M_LOWER_LF` / `LOWER_L_REQUEST = 0xF7`** (bloqueio da 1ª revisão): o `M_SLEEP_POSE` (`CSpider::Reset`, pares (RF,LB), (RM,LM), (RB,LF)) levanta RF antes de baixar LF e deixa a aranha em 3 apoios; com a pose `RAISED_L`, toda descida (regras 4 e 6, link perdido, troca de braço) usa `M_LOWER_LF` = `reset_pose` com os pares espelhados (LF,RB), (LM,RM), (LB,RF). Com a pose `RAISED_R` e após o WAVE continua `M_SLEEP_POSE` (igual à Terasic após o `ByeBye`). `M_LOWER_LF` conta como pose em pé.
+- **Resincronização:** além da regra `d <= 0 && d > -100` → descarta, qualquer `seq` é aceito quando o link já está perdido (≥ 1000 ms sem pacote válido). Sem isso, "5, 6, 7 e depois 1" seria descartado e um emissor reiniciado em < 100 pacotes deixaria o link morto. Reinício em < 1 s: recupera sozinho em ≤ 1 s.
+- **Pendência do WAVE:** `wave_pending_lower_` e `wave_armed_ = false` são marcados quando o `Mimica` vê o `M_WAVE` em curso (não no pedido); o LOWER sai assim que o stepper fica ocioso. Um WAVE barrado é pedido de novo; um WAVE cortado também termina em LOWER.
+- **RAISE cortado** pela segurança → LOWER do lado certo (`pending_left_`).
+- **Após tombo:** "em pé" só depois de ver um `M_STAND` em curso e concluído; o alvo volta a `G_NEUTRO` e o debounce zera.
+
 ### Integração (`firmware/src/app/main.cpp`)
 - Flag `--mimica [--port 5600]` (padrão literal; o endereço do Pi é o peer do último pacote, sem flag de IP); rejeitar `--mimica` junto com `--demo` ou `--policy` (`return 2`); `main.cpp:122` passa a `if (mode == STAND && max_s == 0 && !use_mimica) max_s = 30;` (`--mimica` sem limite de tempo); linha de uso: `--mimica [--port N]: copia gestos recebidos por UDP do Pi (S13); use --sensors 0x20`.
 - Abre `GestureLink` **antes de `bridge.open()`** (falha → `return 1` com `mimica: porta 5600 ocupada/indisponível`, sem tocar no hardware).
@@ -91,7 +98,7 @@ A DE0 recebe do Pi, por UDP em cabo direto (IPs fixos 10.0.0.1 ↔ 10.0.0.2), o 
 - [PC] `reviewer` (passo 7) termina com APROVADO.
 - [LAB] Rede: do Pi, `ping -c3 10.0.0.2` → 0 % perda.
 - [LAB] `gesture_send.py` faz a aranha levantar a pata certa (espelho: `braco_dir` → pata da frente **esquerda**; `braco_esq` → **direita**) e acenar 3× (18 passos; o status AJS1 mostra `M_WAVE` durante todo o aceno) e voltar.
-- [LAB] **Link perdido com a pata no ar** (`Ctrl-C` no sender durante o último `braco_dir`): a placa imprime `mimica: link perdido` e `mimica: start M_SLEEP_POSE` com `now_ms` **≤ 1,1 s** após o último pacote enviado, e a pata chega ao chão em **≤ 3 s** (a `--speed 30`, o `reset_pose` leva ~1,1 s).
+- [LAB] **Link perdido com a pata no ar** (`Ctrl-C` no sender durante o último `braco_dir`): a placa imprime `mimica: link perdido` e `mimica: start M_LOWER_LF` (pata esquerda no ar; com a direita seria `M_SLEEP_POSE`) com `now_ms` **≤ 1,1 s** após o último pacote enviado, e a pata chega ao chão em **≤ 3 s** (a `--speed 30`, o `reset_pose` leva ~1,1 s).
 - [LAB] Rodar o sender de novo (seq volta a 1) → a aranha obedece sem reiniciar o firmware.
 - [LAB] Tempo de reação medido com o status AJS1: gesto estável → `start` do movimento (registrar).
 
@@ -100,7 +107,7 @@ Em `/home/luis/dev/aracno_jorge`, pelo orquestrador, ao fim de cada passo.
 1. **Passos 4–5 (PC)**: `make -C firmware clean && make -C firmware test` → `pwm/spider: 0 falhas`, `mimica: 0 falhas`, `testes ok`. Mutações (restaurar depois): (a) em `M_RAISE_LF` usar `RF` → `pwm/spider` acusa; (b) debounce de 3 → 1 em `Mimica` → `mimica` acusa "2 pacotes + 1 diferente"; (c) `linked` ignorado → `mimica` acusa "link perdido → LOWER". `tools/cross-build.sh` → `ELF 32-bit … ARM … statically linked`.
 2. **Passo 7**: `reviewer` termina com APROVADO.
 3. **Passo 6 (LAB)**: do Pi, `ping -c3 10.0.0.2` → 0 % perda.
-4. **Passo 5 (LAB, SMK ligada, bateria carregada, aranha no chão)**: placa com `./aracno --mimica --sensors 0x20 --speed 30`; do Pi, `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:3 braco_dir:30` → a aranha levanta a pata **esquerda**, baixa, levanta a **direita**, acena 3× (18 passos; o status AJS1 mostra `M_WAVE` durante todo o aceno) e volta; durante o último `braco_dir` (pata esquerda no ar) dar `Ctrl-C` no sender → a placa imprime `mimica: link perdido` e `mimica: start M_SLEEP_POSE` com `now_ms` ≤ 1,1 s após o último pacote enviado (comparar com o instante impresso pelo sender) e a pata chega ao chão em ≤ 3 s. Depois rodar o sender de novo (seq volta a 1) → a aranha obedece sem reiniciar o firmware.
+4. **Passo 5 (LAB, SMK ligada, bateria carregada, aranha no chão)**: placa com `./aracno --mimica --sensors 0x20 --speed 30`; do Pi, `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:3 braco_dir:30` → a aranha levanta a pata **esquerda**, baixa, levanta a **direita**, acena 3× (18 passos; o status AJS1 mostra `M_WAVE` durante todo o aceno) e volta; durante o último `braco_dir` (pata esquerda no ar) dar `Ctrl-C` no sender → a placa imprime `mimica: link perdido` e `mimica: start M_LOWER_LF` com `now_ms` ≤ 1,1 s após o último pacote enviado (comparar com o instante impresso pelo sender) e a pata chega ao chão em ≤ 3 s. Depois rodar o sender de novo (seq volta a 1) → a aranha obedece sem reiniciar o firmware.
 
 ## Plano
 Todos os passos de firmware são `núcleo` (ADR-008): servos, segurança e rede no laço; Sonnet escreve, Opus revisa; **nenhum commit de firmware antes do APROVADO do passo 7**.
