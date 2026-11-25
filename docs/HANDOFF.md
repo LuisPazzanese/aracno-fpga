@@ -81,6 +81,7 @@ Medições de 2026-11-06 em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
 ## 8. Armadilhas conhecidas (já custaram horas)
 - **LED vermelho na SMK + DE0 toda apagada = corte do CPLD** (bateria < 5,9 V por 2 s ou > 65 W por 0,2 s). Desligar a chave da SMK e carregar a bateria. Testes de software: DE0 na fonte 5 V do jack dela, **SMK desligada**.
 - **O Pi tem de ter fonte própria.** Em 2026-11-25, com o Pi alimentado pela aranha, o corte da SMK ao iniciar `--mimica` (pico do `M_STAND`, bateria com 3 LEDs) derrubou DE0 **e** Pi juntos. Antes de qualquer teste com servos: bateria cheia e Pi num power bank ou na fonte dele.
+- **Bateria:** 2026-11-25: uma bateria fez o roteiro inteiro da mímica uma vez e cortou (WARN vermelho na SMK) nas 2 rodadas seguintes, no `M_STAND` e no `M_SLEEP_POSE`. Para a demo: bateria **recém-carregada** e poucas rodadas por carga.
 - **Mexer na UART durante o boot para a DE0 no prompt do U-Boot** (`SOCFPGA_CYCLONE5 #`). Esperar ~40 s depois de ligar antes de usar o `uart.py`, ou mandar `boot` para seguir.
 - **`/dev/ttyUSB0` existe mesmo com a DE0 desligada** (o FT232 é alimentado pelo USB). Placa ligada = LED9 aceso.
 - A DE0 tem dois mini-USB: **UART** (do lado do Ethernet, `0403:6001`) e **USB-Blaster II** (`09fb:6810`). Só a UART dá shell.

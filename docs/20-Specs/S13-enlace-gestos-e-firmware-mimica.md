@@ -160,4 +160,23 @@ ciclos=3100 periodo nominal=20000 us p50=20000 us p99=20000 us max=20025 us time
 ```
 - **Link perdido:** o emissor 1 durou 23 s (`t=…710` → `…733`) a partir do `link ok` em 412751, então o último pacote saiu em ≈ 435,7 s. `link perdido` + `start M_LOWER_LF` em 436691, **≈ 0,95 s** depois (critério ≤ 1,1 s: **ok**).
 - **Visual (Luiz):** levantou; a 1ª pata a subir foi a da frente **esquerda**; depois a **direita**; **acenou 3×** com a direita e baixou; no fim a esquerda **baixou sozinha** quando o emissor parou, em "uns 2 segundos" (critério ≤ 3 s: **ok**). Nenhuma vez as duas dianteiras ficaram no ar; sem trancos. Aranha no chão, com outra bateria; sem queda de energia.
-- **Ainda falta:** o mesmo roteiro com o `gesture_send.py` **no Pi pelo cabo**, com o AJS1 recebido e impresso no Pi; e o tempo de reação pelo AJS1. O Pi ficou fora do ar desde a queda das 19:38.
+
+### [LAB] 2026-11-25 ~20:01 — comandada pelo Pi pelo cabo (AJS1 recebido no Pi)
+Pi de volta na fonte própria (`get_throttled=0x0`); `ping 10.0.0.2` 2/2. A placa rodou `./aracno --mimica --sensors 0x20 --speed 30 --max-s 68` e o Pi rodou `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:3 neutro:2 braco_esq:3 oi:3 neutro:4 braco_dir:8`. Status recebido no Pi (trecho):
+```
+20:01:04.730 gesto=braco_dir por 3.0 s
+20:01:04.771 AJS1 seq=1 pose=em_pe motion=M_NONE linked=1
+20:01:04.971 AJS1 seq=3 pose=em_pe motion=M_RAISE_LF linked=1
+20:01:06.571 AJS1 seq=19 pose=pata_esq_no_ar motion=M_NONE linked=1
+20:01:07.731 gesto=neutro por 2.0 s
+20:01:07.971 AJS1 seq=33 pose=pata_esq_no_ar motion=M_LOWER_LF linked=1
+20:01:09.731 gesto=braco_esq por 3.0 s
+20:01:09.971 AJS1 seq=53 pose=em_pe motion=M_RAISE_RF linked=1
+20:01:11.571 AJS1 seq=69 pose=pata_dir_no_ar motion=M_NONE linked=1
+20:01:12.471 AJS1 seq=78 pose=pata_dir_no_ar motion=M_NONE linked=1   <- último status
+20:01:12.731 gesto=oi por 3.0 s
+```
+- **AJS1 ok:** chega no Pi pela 5601 a 10 Hz (a cada 5 ciclos), com o `seq` ecoado e `pose`/`motion`/`linked` coerentes com o roteiro.
+- **Tempo de reação** (mudança de gesto no Pi → `motion` novo no AJS1): **~240 ms** nas três transições = debounce de 3 pacotes (200 ms) + até 100 ms do período do status. Um `RAISE` leva ~1,6 s até a pose ser confirmada (`pata_*_no_ar`).
+- **Corte de energia** logo depois do `oi` (12,7 s), quando a aranha começou a baixar a RF (`M_SLEEP_POSE`): **LED WARN vermelho na SMK** (Luiz), DE0 reiniciou, Pi continuou de pé (fonte própria). Na tentativa anterior (20:00), a placa reiniciou já no `M_STAND`. A bateria usada às 19:55, que fez o roteiro inteiro, não aguentou mais 2 rodadas.
+- **S13 [LAB]:** espelho, aceno, link perdido → `M_LOWER_LF` ≤ 1,1 s, pata no chão ≤ 3 s e reinício do emissor (19:55, emissor na placa), AJS1 e tempo de reação (20:01, emissor no Pi): **todos observados**. Falta um roteiro **inteiro** comandado pelo Pi com bateria cheia, que é o mesmo da demo (S14).
