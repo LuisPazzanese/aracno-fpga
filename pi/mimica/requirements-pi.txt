@@ -1,0 +1,6 @@
+# Dependências do ambiente do Pi (venv ~/mimica-venv, --system-site-packages).
+# numpy 1.26.4 já vem do apt; o opencv-contrib é fixado aqui para o resolvedor
+# não escolher outra versão ao instalar o mediapipe (S12).
+mediapipe==0.10.18
+opencv-contrib-python==4.10.0.84
+numpy<2

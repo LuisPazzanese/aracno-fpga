@@ -1,0 +1,5 @@
+# Ambiente do PC (testes e treino). Use Python 3.12 (o mesmo do Pi):
+#   python3.12 -m venv .venv && .venv/bin/pip install -r requirements-pc.txt
+# numpy<2 e scikit-learn 1.5.2 não têm wheel para Python 3.14.
+numpy<2
+scikit-learn==1.5.2
