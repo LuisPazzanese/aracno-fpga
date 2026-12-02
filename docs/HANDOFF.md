@@ -41,7 +41,7 @@ flowchart LR
 | S11 medula na FPGA | **suspensa** | implementada e testada na placa (ver §4). Watchdog e PWM em uso; visão sem uso. Falta o teste com servos |
 | S12 pose e gestos no Pi | aprovada | `pi/mimica/` no Pi; **6,5–8,5 fps com pessoa** (critério ok), sem `--rotate`; sessão **s1 (luiz) gravada** e commitada; falta a s2 para treinar/testar (meta 0,90; preliminar dentro da s1: 0,865) |
 | S13 enlace de gestos + firmware de mímica | aprovada | revisado (Opus APROVADO); **[LAB] na placa com a aranha no chão**: espelho, aceno ×3, link perdido → `M_LOWER_LF` em 0,95 s, AJS1 no Pi, reação ~240 ms. DE0 em 10.0.0.2 fixo. Falta um roteiro inteiro pelo Pi com bateria cheia |
-| S14 montagem mínima e demo | aprovada | suporte com as medidas reais (R200 130×20×10); a 1ª impressão (furos a 60 mm) não alinhou, acrílico remedido com paquímetro → **63 mm** centro a centro; reimpressão em 2026-11-26; depois montar, `stand` com carga e vídeo |
+| S14 montagem mínima e demo | aprovada | suporte com as medidas reais (R200 130×20×10); a 1ª impressão (furos a 60 mm) não alinhou, acrílico remedido com paquímetro (61,5–63 mm) → **62 mm** centro a centro, furo 3,6; reimpressão em 2026-11-26; depois montar, `stand` com carga e vídeo |
 
 ## 4. Trabalho anterior: S11 "medula" (2026-11-06 a 2026-11-11)
 Bloco Verilog `fpga/medula/medula.v` na ponte LW em `0x20000` (span `0x20000`, ID `0x4D454431` "MED1"), entre as saídas dos 20 PWMs da Terasic e os pinos:
