@@ -40,7 +40,7 @@ flowchart LR
 | S10 enlace Pi↔DE0 (profundidade) | **substituída** | pela S13 (ADR-012) |
 | S11 medula na FPGA | **suspensa** | implementada e testada na placa (ver §4). Watchdog e PWM em uso; visão sem uso. Falta o teste com servos |
 | S12 pose e gestos no Pi | aprovada | `pi/mimica/` no Pi; **6,5–8,5 fps com pessoa** (critério ok), sem `--rotate`; sessão **s1 (luiz) gravada** e commitada; falta a s2 para treinar/testar (meta 0,90; preliminar dentro da s1: 0,865) |
-| S13 enlace de gestos + firmware de mímica | aprovada | revisado (Opus APROVADO); **[LAB] na placa com a aranha no chão**: espelho, aceno ×3, link perdido → `M_LOWER_LF` em 0,95 s, AJS1 no Pi, reação ~240 ms. DE0 em 10.0.0.2 fixo. Falta um roteiro inteiro pelo Pi com bateria cheia |
+| S13 enlace de gestos + firmware de mímica | aprovada | revisado (Opus APROVADO); **[LAB] na placa com a aranha no chão**: espelho, aceno ×3, link perdido → `M_LOWER_LF` em 0,95 s, AJS1 no Pi, reação ~240 ms. DE0 em 10.0.0.2 fixo. **2026-12-02: mímica ao vivo com a câmera funcionou** (braços e aceno); a DE0 reiniciou num aceno (bateria). Novo `--costas` (câmera atrás: braço direito → RF, aceno com a LF, `M_WAVE_LF`), Opus APROVADO, **falta testar na aranha** |
 | S14 montagem mínima e demo | aprovada | suporte com as medidas reais (R200 130×20×10); a 1ª impressão (furos a 60 mm) não alinhou, acrílico remedido com paquímetro (61,5–63 mm) → **62,5 mm** centro a centro, furo 3,6; reimpressão em 2026-11-26; depois montar, `stand` com carga e vídeo |
 
 ## 4. Trabalho anterior: S11 "medula" (2026-11-06 a 2026-11-11)
@@ -72,9 +72,9 @@ Medições de 2026-11-06 em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
 | Falar com a placa | `python3 tools/uart.py run "cmd"` · `push local /home/root/x` (confere md5; até 1000 pedaços) · `boot` |
 | Trocar o `.rbf` sem tirar o cartão | comprimir com `gzip -9`, `push`, `gunzip` na placa, montar `/dev/mmcblk0p1` em `/tmp/p1`, copiar como `soc_system.rbf`, `sync`, `reboot` |
 
-## 7. Estado físico (2026-11-11)
+## 7. Estado físico (2026-11-11; firmware atualizado em 2026-12-02)
 - microSD da DE0, partição 1: `soc_system.rbf` = **S11** (md5 `1bac02c6…`), `soc_system.rbf.s09` (S09), `soc_system.rbf.orig` (**fábrica**, nunca sobrescrever).
-- `/home/root/aracno` = firmware `730e16b`+ (218 604 B). `/etc/inittab` com o app `spider` da Terasic comentado (`/etc/inittab.orig` guarda o original).
+- `/home/root/aracno` = firmware `b16c4c8` (`--mimica --costas`; 230 892 B, md5 `c4857610…`). `/etc/inittab` com o app `spider` da Terasic comentado (`/etc/inittab.orig` guarda o original).
 - `.rbf` gerados ficam fora do git, em `~/dev/aracno_fpga_work/` do PC do Luiz (`soc_system_s11.rbf`, SHA-256 `cd7c6c92…`). Quem não tiver esse diretório regenera com `fpga/build.sh`.
 - Backup do cartão original: `~/dev/aracno_backup/spider-sd-original.img` (PC do Luiz).
 
