@@ -75,3 +75,8 @@ Pendente. Colar aqui: medições do acrílico e da R200; imagens do suporte; fre
 - Acrílico: furos do lado da frente a **60 mm** centro a centro ("6 cm"; conferir com paquímetro se veio de régua), furos de 3 mm, espessura 3 mm. A [INFERÊNCIA] de 62,23 mm estava 2,2 mm fora.
 - R200: **130 × 20 × 10 mm**; a espessura era 7 mm na [INFERÊNCIA]. Cabo USB na **ponta direita**.
 - `suporte_r200.scad` atualizado (`FURO_DIST=60`, `R200_H=10`, `CABO_LADO="dir"`); STL e PNGs regenerados sem erro (`Status: NoError`); peça com 136,6 × ~17 × ~42 mm. **PNGs vistas pelo Luiz; impressão marcada para 2026-11-26.** Pi sem suporte impresso: velcro no power bank, como no plano.
+
+### [LAB] 2026-11-26 — 1ª impressão não alinhou; furos medidos com paquímetro (Luiz)
+- A peça impressa com `FURO_DIST=60` saiu certa no resto, mas os furos não alinharam com os do acrílico.
+- Medida com paquímetro: furos de **Ø 4 mm** no acrílico (não 3), borda do furo a **2,5 mm** da borda do acrílico dos dois lados, lado de **70 mm** → centros a 4,5 mm da borda → **61 mm** centro a centro.
+- `suporte_r200.scad`: `FURO_DIST=61`, `FURO_D=3.6` (era 3,4; furo impresso sai menor). STL e PNGs regenerados (`Status: NoError`); peça com 136,6 × 42,1 × 17,4 mm na posição de impressão. Reimpressão com as mesmas configurações.

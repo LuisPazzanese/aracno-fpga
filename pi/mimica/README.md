@@ -85,7 +85,7 @@ Contingência de desempenho: `--width 320 --height 240 --det-every 2`.
 ## Suporte da R200 e montagem (S14)
 
 `suporte_r200.scad` (parâmetros no topo) gera `suporte_r200.stl` e as vistas `suporte_r200_{iso,lado,cima}.png`:
-ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 60 mm), travessa e berço em U que inclina a R200
+ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 61 mm), travessa e berço em U que inclina a R200
 `TILT` = 10° para cima, com rasgo para o cabo USB na ponta direita. A peça mede 136,6 × ~17 × ~42 mm.
 
 ```
@@ -94,9 +94,9 @@ ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 60 mm), travessa e berço 
 ```
 
 **Antes de imprimir (obrigatório):**
-- Medidas do Luiz (2026-11-25), já aplicadas: furos do acrílico a **60 mm** centro a centro (lado da frente),
-  furos de 3 mm, acrílico de 3 mm; R200 **130 × 20 × 10 mm**; cabo saindo na **ponta direita** (`CABO_LADO="dir"`).
-  Se os 60 mm vieram de régua, confira com paquímetro (±0,5 mm cabe na folga do furo de 3,4 mm).
+- Medidas do Luiz, já aplicadas: furos do acrílico a **61 mm** centro a centro (paquímetro, 2026-11-26; lado de 70 mm,
+  borda do furo a 2,5 mm da borda), furos de 4 mm no acrílico, furo da peça de 3,6 mm, acrílico de 3 mm;
+  R200 **130 × 20 × 10 mm**; cabo saindo na **ponta direita** (`CABO_LADO="dir"`).
 - Parafuso: cabeça no ombro de 4 mm dentro do pé, porca embaixo do acrílico: M3x12 (M3x16 também serve).
 - Se o cabo ficar do lado errado, gire a R200 180° no berço e use `--rotate 180` no `run.py`/`record.py`.
 - **Frente da aranha:** no chão, com 50 cm livres: `./aracno --demo walk 2 --sensors 0x20`; o lado para onde ela

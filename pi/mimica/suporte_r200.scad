@@ -14,10 +14,11 @@
 PARA_IMPRESSAO = true;
 
 // ---- Furos do acrílico (M3) ------------------------------------------------
-// Medido pelo Luiz em 2026-11-25: 60 mm centro a centro (lado da frente), furos de 3 mm, acrílico de 3 mm.
-// A medida foi "6 cm": se veio de régua, conferir com paquímetro (±0,5 mm cabe na folga de FURO_D).
-FURO_DIST   = 60;
-FURO_D      = 3.4;    // furo passante para parafuso M3 (3,0 + folga)
+// Medido pelo Luiz com paquímetro em 2026-11-26: furos do acrílico Ø4 mm, borda do furo a 2,5 mm da borda
+// do acrílico (lado de 70 mm) → centros a 2,5 + 2 = 4,5 mm da borda → 70 − 2×4,5 = 61 mm centro a centro.
+// A 1ª impressão com 60 mm (medida de régua, 2026-11-25) não alinhou.
+FURO_DIST   = 61;
+FURO_D      = 3.6;    // furo passante M3: 3,0 + folga maior, porque furo impresso sai menor que o modelado
 CABECA_D    = 6.6;    // furo largo para a cabeça do parafuso M3 (cilíndrica 5,5 + folga) e a chave
 OMBRO       = 4;      // altura do ombro de apoio da cabeça, medida a partir do chão (z)
 // Parafuso M3 de baixo para cima? Não: a cabeça fica no ombro, DENTRO do pé, acessada de cima
