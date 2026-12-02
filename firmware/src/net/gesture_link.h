@@ -7,11 +7,11 @@ namespace aracno { namespace net {
 // Enlace de gestos Pi → DE0 (S13). Datagramas de 12 B, little-endian:
 //   AJG1 (Pi → DE0, porta 5600): "AJG1" seq:u32 gesto:u8 conf:u8 flags:u8 reservado:u8   (flags bit0 = pessoa vista)
 //   AJS1 (DE0 → Pi, porta 5601): "AJS1" seq:u32 (eco do último AJG1) pose:u8 motion:u8 linked:u8 0
-enum Gesture { G_NEUTRO = 0, G_BRACO_ESQ, G_BRACO_DIR, G_OI };   // ESQ/DIR = lado da PESSOA
+enum Gesture { G_NEUTRO = 0, G_BRACO_ESQ, G_BRACO_DIR, G_OI, G_OI_ESQ };   // ESQ/DIR = lado da PESSOA; G_OI = mão DIREITA acenando, G_OI_ESQ = mão ESQUERDA
 
 struct GesturePacket {
     uint32_t seq;
-    uint8_t gesture;   // Gesture (valor > 3 vira G_NEUTRO)
+    uint8_t gesture;   // Gesture (valor > 4 vira G_NEUTRO)
     uint8_t conf;
     uint8_t flags;     // bit0 = pessoa vista
 };

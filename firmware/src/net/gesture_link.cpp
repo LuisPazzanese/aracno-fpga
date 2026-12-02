@@ -30,7 +30,7 @@ void GestureLink::poll(uint32_t now_ms) {
         if (have_ && linked(now_ms) && d <= 0 && d > -100) { ++drops_; continue; }
         last_seq_ = seq;
         last_.seq = seq;
-        last_.gesture = buf[8] > G_OI ? static_cast<uint8_t>(G_NEUTRO) : buf[8];
+        last_.gesture = buf[8] > G_OI_ESQ ? static_cast<uint8_t>(G_NEUTRO) : buf[8];
         last_.conf = buf[9];
         last_.flags = buf[10];
         last_rx_ms_ = now_ms;

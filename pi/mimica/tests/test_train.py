@@ -30,8 +30,10 @@ def gerar_csv(caminho, rotulo, seed, n=160):
             lm = make_lm(p15=(0.66, 0.08), p13=(0.65, 0.2))
         elif rotulo == "braco_dir":
             lm = make_lm(p16=(0.34, 0.08), p14=(0.35, 0.2))
-        else:
+        elif rotulo == "oi":
             lm = make_lm(p16=(0.34 + 0.06 * math.sin(1.3 * k + fase), 0.35))
+        else:
+            lm = make_lm(p15=(0.66 + 0.06 * math.sin(1.3 * k + fase), 0.35))
         lm[:, :2] += j
         linhas.append("%d,%s" % (k * 50, ",".join("%.6f" % v for v in lm.reshape(-1))))
     cab = "ts_ms," + ",".join("x%d,y%d,v%d" % (i, i, i) for i in range(33))
@@ -53,7 +55,7 @@ class TestTrain(unittest.TestCase):
             Xtr, ytr = train.montar(d, {"s1"}, 10)
             Xte, yte = train.montar(d, {"s2"}, 10)
             self.assertEqual(Xtr.shape[1], 38)
-            self.assertEqual(len(ytr), 2 * 4 * 160)  # arquivo + espelho
+            self.assertEqual(len(ytr), 2 * len(GESTURES) * 160)  # arquivo + espelho
             out = os.path.join(d, "model", "mlp.npz")
             acc, recall, conf = train.treinar(Xtr, ytr, Xte, yte, out)
             self.assertGreaterEqual(acc, 0.9)

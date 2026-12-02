@@ -1,4 +1,4 @@
-"""MLP 38 -> 32 (relu) -> 4 (softmax) em numpy puro; pesos vêm do train.py."""
+"""MLP 38 -> 32 (relu) -> 5 (softmax) em numpy puro; pesos vêm do train.py."""
 import numpy as np
 
 

@@ -5,8 +5,6 @@ import numpy as np
 
 from .features import OMBRO_D, OMBRO_E
 
-MAX_POSES = 3   # pessoas detectadas por quadro; segue-se a de maior distância entre ombros
-
 
 def escolher_maior(poses, largura, altura):
     """Índice da pessoa com maior distância entre ombros (11-12) em pixels, ou None se não há pessoa.
@@ -23,7 +21,8 @@ def escolher_maior(poses, largura, altura):
 
 
 class PoseEstimator:
-    def __init__(self, model_path):
+    def __init__(self, model_path, num_poses=1):
+        """num_poses > 1 segue a pessoa maior, mas o detector roda em todo quadro: 8,2 fps com 1 e 4,0 com 2 ou 3 (Pi 4)."""
         # importações preguiçosas: os testes do PC não precisam de mediapipe nem cv2
         import cv2
         import mediapipe as mp
@@ -35,7 +34,7 @@ class PoseEstimator:
         opcoes = vision.PoseLandmarkerOptions(
             base_options=mp_python.BaseOptions(model_asset_path=model_path),
             running_mode=vision.RunningMode.VIDEO,
-            num_poses=MAX_POSES,
+            num_poses=num_poses,
             min_pose_detection_confidence=0.5,
         )
         self._landmarker = vision.PoseLandmarker.create_from_options(opcoes)

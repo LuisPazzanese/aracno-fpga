@@ -5,7 +5,7 @@ from .features import (COTOVELO_D, COTOVELO_E, OMBRO_D, OMBRO_E, PULSO_D, PULSO_
                        shoulder_scale, sign_changes)
 
 # Código de gesto = índice em features.GESTURES
-NEUTRO, BRACO_ESQ, BRACO_DIR, OI = 0, 1, 2, 3
+NEUTRO, BRACO_ESQ, BRACO_DIR, OI, OI_ESQ = 0, 1, 2, 3, 4   # OI = mão direita da pessoa, OI_ESQ = esquerda
 
 CONF_REGRA = 90
 CONF_NEUTRO = 60
@@ -33,17 +33,23 @@ def classify_rules(window_lm):
     s = shoulder_scale(lm)
 
     # pulsos visíveis: (pulso, ombro, cotovelo)
-    lados = [(PULSO_E, OMBRO_E, COTOVELO_E, BRACO_ESQ), (PULSO_D, OMBRO_D, COTOVELO_D, BRACO_DIR)]
+    lados = [(PULSO_E, OMBRO_E, COTOVELO_E, BRACO_ESQ, OI_ESQ), (PULSO_D, OMBRO_D, COTOVELO_D, BRACO_DIR, OI)]
     visiveis = [l for l in lados if lm[l[0], 2] >= VIS_MIN]
     if not visiveis:
         return NEUTRO, CONF_NEUTRO
 
-    # "oi": no pulso mais alto, mão acima do cotovelo e vai-e-vem largo em x (prioridade sobre braço)
-    pulso, _, cotovelo, _ = min(visiveis, key=lambda l: lm[l[0], 1])
-    if lm[pulso, 1] < lm[cotovelo, 1]:
-        pp, trocas = _pp_x_pulso(window_lm, pulso)
-        if trocas >= TROCAS_OI and pp >= AMPLITUDE_OI * s:
-            return OI, CONF_REGRA
+    # "oi" (prioridade sobre braço): em cada pulso, mão acima do cotovelo e vai-e-vem largo em x.
+    # Mesma convenção de lado dos braços (E/D da pessoa): mão direita -> OI; esquerda -> OI_ESQ; as duas -> OI.
+    acenando = set()
+    for pulso, _, cotovelo, _, oi in visiveis:
+        if lm[pulso, 1] < lm[cotovelo, 1]:
+            pp, trocas = _pp_x_pulso(window_lm, pulso)
+            if trocas >= TROCAS_OI and pp >= AMPLITUDE_OI * s:
+                acenando.add(oi)
+    if OI in acenando:
+        return OI, CONF_REGRA
+    if OI_ESQ in acenando:
+        return OI_ESQ, CONF_REGRA
 
     # braço levantado: pulso acima do ombro e mão parada (pp < 0.20*s); se ambos, o de pulso mais alto.
     # Mão que mexe mais que isso mas não chega a "oi" (aceno fraco) fica neutro.

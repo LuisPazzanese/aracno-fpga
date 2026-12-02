@@ -63,7 +63,7 @@ def treinar(Xtr, ytr, Xte, yte, out):
     from sklearn.preprocessing import StandardScaler
 
     if sorted(set(ytr.tolist())) != list(range(len(GESTURES))):
-        raise SystemExit("train: o treino precisa ter as 4 classes; tem %s" % sorted(set(ytr.tolist())))
+        raise SystemExit("train: o treino precisa ter as %d classes; tem %s" % (len(GESTURES), sorted(set(ytr.tolist()))))
     scaler = StandardScaler().fit(Xtr)  # só no treino
     clf = MLPClassifier(hidden_layer_sizes=(32,), activation="relu", max_iter=2000, random_state=0)
     clf.fit(scaler.transform(Xtr), ytr)
@@ -86,7 +86,7 @@ def relatorio(acc, recall, conf, args, n_tr, n_te):
     L = ["# Relatório do treino do classificador de gestos", "",
          "- treino: %s (%d janelas, com espelho)" % (args.train, n_tr),
          "- teste: %s (%d janelas, com espelho)" % (args.test, n_te),
-         "- janela W=%d, MLP 38-32-4" % args.window, "",
+         "- janela W=%d, MLP 38-32-%d" % (args.window, len(GESTURES)), "",
          "**Acurácia no teste: %.4f** (mínimo %.2f)" % (acc, ACURACIA_MIN), "",
          "## Recall por classe", ""]
     for k, g in enumerate(GESTURES):

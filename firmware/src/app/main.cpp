@@ -8,7 +8,7 @@
 //             Sem limite de tempo (Ctrl-C sai); só levanta/baixa uma pata da frente e acena, nunca anda. Use --sensors 0x20.
 //             Standby: começa deitada com os servos desligados e só o "oi" a acorda (boot completo, teste de cada pata) e já acena; sem pessoa por N s
 //             (--dorme-s N, padrão 15; 0 = nunca dorme e levanta ao ligar) ela deita e desliga os servos.
-//             --costas: câmera atrás da aranha (a pessoa a vê de costas): braço dir → pata dir, braço esq → pata esq, oi → M_WAVE_LF (só com --mimica).
+//             --costas: câmera atrás da aranha (a pessoa a vê de costas): braço dir → pata dir, braço esq → pata esq, e o aceno inverte o lado (o cérebro decide M_WAVE ou M_WAVE_LF; só com --mimica).
 //   --spi-loopback | --face-demo [S]: bancada do display na FPGA (app/bench.h, S08); não tocam nos servos.
 //   --cam-id | --cam-raw | --cam-demo [S] [--phase 0|1]: bancada da câmera OV7670 (app/bench.h, S09); idem.
 //   --medula-id | --medula-test | --medula-wd: bancada do bloco medula na FPGA (app/bench.h, S11); idem.
@@ -298,10 +298,11 @@ int main(int argc, char** argv) {
         bool want_raise_l = use_mimica && desired.action == app::Mimica::RAISE_L_REQUEST;
         bool want_raise_r = use_mimica && desired.action == app::Mimica::RAISE_R_REQUEST;
         bool want_wave = use_mimica && desired.action == app::Mimica::WAVE_REQUEST;
+        bool want_wave_l = use_mimica && desired.action == app::Mimica::WAVE_L_REQUEST;
         bool want_lower = use_mimica && desired.action == app::Mimica::LOWER_REQUEST;
         bool want_lower_l = use_mimica && desired.action == app::Mimica::LOWER_L_REQUEST;
         bool want_sleep = use_mimica && desired.action == app::Mimica::SLEEP_REQUEST;
-        bool want_mimica = want_raise_l || want_raise_r || want_wave || want_lower || want_lower_l || want_sleep;
+        bool want_mimica = want_raise_l || want_raise_r || want_wave || want_wave_l || want_lower || want_lower_l || want_sleep;
         Cmd probe = desired;
         // levantar/esticar/deitar/gesto da mímica (inclusive deitar para dormir) = movimento no lugar para a segurança
         if (want_stand || want_zero || want_lie || want_mimica) { probe.action = CROUCH; }
@@ -342,7 +343,7 @@ int main(int argc, char** argv) {
             }
         } else if (want_mimica && v.cmd.action == CROUCH) {
             // Só com o stepper ocioso (durante um movimento o pedido é ignorado: nunca STOP no meio do M_WAVE ou do M_WAVE_LF; baixa com M_LOWER_RF após M_WAVE ou com M_LOWER_LF após M_WAVE_LF).
-            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? (costas ? motor::M_WAVE_LF : motor::M_WAVE) : want_lower_l ? motor::M_LOWER_LF : motor::M_LOWER_RF;
+            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? motor::M_WAVE : want_wave_l ? motor::M_WAVE_LF : want_lower_l ? motor::M_LOWER_LF : motor::M_LOWER_RF;
             if (!spider.busy() && spider.start(mm, 1, now_ms)) std::printf("mimica: start %s t=%u\n", MOTION_NAMES[mm], now_ms);
         } else {
             motor::Motion m = motion_for(v.cmd.action);

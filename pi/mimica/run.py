@@ -46,6 +46,8 @@ def main():
     ap.add_argument("--height", type=int, default=480)
     ap.add_argument("--rotate", type=int, choices=[0, 180], default=0)
     ap.add_argument("--dev", default=None, help="nó V4L2 (padrão: descobre a R200)")
+    ap.add_argument("--pessoas", type=int, choices=[1, 2, 3], default=1,
+                    help="pessoas detectadas por quadro (segue a maior); 2 ou 3 custam metade do fps no Pi 4")
     ap.add_argument("--det-every", type=int, default=1,
                     help="detecta a pose a cada N quadros (repete a última nos outros)")
     args = ap.parse_args()
@@ -63,7 +65,7 @@ def main():
     from mimica.pose import PoseEstimator, escolher_maior
     cam = Camera(args.dev, args.width, args.height, rotate180=args.rotate == 180)
     print("run: câmera %s %dx%d" % (cam.dev, args.width, args.height))
-    pose = PoseEstimator(args.pose_model)
+    pose = PoseEstimator(args.pose_model, num_poses=args.pessoas)
 
     sender = None
     if not args.no_send:

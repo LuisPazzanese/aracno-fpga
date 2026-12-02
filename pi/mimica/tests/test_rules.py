@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from mimica.rules import BRACO_DIR, BRACO_ESQ, NEUTRO, OI, classify_rules
+from mimica.rules import BRACO_DIR, BRACO_ESQ, NEUTRO, OI, OI_ESQ, classify_rules
 from synth import S, make_lm
 
 
@@ -36,7 +36,22 @@ class TestRules(unittest.TestCase):
 
     def test_oi_pulso_acima_do_cotovelo_oscilando(self):
         self.assertEqual(classify_rules(acenando("p16", y=0.35)), (OI, 90))
-        self.assertEqual(classify_rules(acenando("p15", y=0.35, x0=0.66)), (OI, 90))
+        self.assertEqual(classify_rules(acenando("p15", y=0.35, x0=0.66)), (OI_ESQ, 90))
+
+    def test_oi_com_lado(self):
+        # mão direita da pessoa (p16) -> oi; esquerda (p15) -> oi_esq; as duas -> oi
+        direita = [make_lm(p16=(0.34 + (0.05 if k % 2 else -0.05), 0.35)) for k in range(10)]
+        esquerda = [make_lm(p15=(0.66 + (0.05 if k % 2 else -0.05), 0.35)) for k in range(10)]
+        ambas = [make_lm(p16=(0.34 + (0.05 if k % 2 else -0.05), 0.35),
+                         p15=(0.66 + (0.05 if k % 2 else -0.05), 0.30)) for k in range(10)]
+        self.assertEqual(classify_rules(direita), (OI, 90))
+        self.assertEqual(classify_rules(esquerda), (OI_ESQ, 90))
+        self.assertEqual(classify_rules(ambas), (OI, 90))
+
+    def test_mao_esquerda_acenando_com_direita_levantada_parada(self):
+        # a esquerda acena (acima do cotovelo) e a direita está erguida parada: o aceno vence, com o lado certo
+        janela = [make_lm(p15=(0.66 + (0.05 if k % 2 else -0.05), 0.35), p16=(0.34, 0.10)) for k in range(10)]
+        self.assertEqual(classify_rules(janela)[0], OI_ESQ)
 
     def test_oi_tem_prioridade_sobre_braco(self):
         self.assertEqual(classify_rules(acenando("p16", y=0.10))[0], OI)

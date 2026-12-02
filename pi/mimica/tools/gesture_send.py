@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Envia gestos AJG1 à DE0 (S13) sem câmera, para o lab; mostra os status AJS1 recebidos.
 
-Uso: gesture_send.py --de0 10.0.0.2 [--port 5600] braco_dir:3 oi:2 neutro:2 sem_pessoa:20 ...
-Cada argumento é gesto:segundos (gesto = neutro | braco_esq | braco_dir | oi), enviado a 10 Hz com conf 90 e
+Uso: gesture_send.py --de0 10.0.0.2 [--port 5600] braco_dir:3 oi:2 oi_esq:2 neutro:2 sem_pessoa:20 ...
+Cada argumento é gesto:segundos (gesto = neutro | braco_esq | braco_dir | oi | oi_esq), enviado a 10 Hz com conf 90 e
 flags 1 (pessoa vista); `sem_pessoa:N` envia N s de pacotes sem pessoa (flags 0, gesto 0, conf 0: o Pi não vê ninguém;
 serve para o standby da aranha, que deita depois de --dorme-s sem pessoa). `seq` começa em 1. Só stdlib; roda no Pi ou no PC.
 
@@ -19,7 +19,7 @@ import struct
 import sys
 import time
 
-GESTURES = ["neutro", "braco_esq", "braco_dir", "oi"]   # índice = código de rede
+GESTURES = ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq"]   # índice = código de rede; oi = mão DIREITA acenando, oi_esq = mão ESQUERDA
 NO_PERSON = "sem_pessoa"   # não é um gesto: pacote sem pessoa (flags 0, gesto 0, conf 0)
 POSES = ["em_pe", "pata_esq_no_ar", "pata_dir_no_ar", "dormindo", "acordando", "deitando"]
 # Ordem de motor::Motion em firmware/src/motor/spider.h
