@@ -16,6 +16,7 @@ class UdpSender:
         self.erros = 0
         self._ultimo = None   # instante monotônico do último envio
         self._status = None
+        self._status_t = None  # instante monotônico do último AJS1 válido
         self._tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._rx.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -56,6 +57,7 @@ class UdpSender:
                 return
             try:
                 self._status = unpack_status(dados)
+                self._status_t = time.monotonic()
             except ValueError:
                 pass
 
@@ -63,6 +65,11 @@ class UdpSender:
         """Último (seq, pose, motion, linked) recebido da DE0, ou None."""
         self._drain()
         return self._status
+
+    def status_age(self):
+        """Segundos desde o último AJS1 válido, ou None se nunca chegou um."""
+        self._drain()
+        return None if self._status_t is None else time.monotonic() - self._status_t
 
     def close(self):
         self._tx.close()

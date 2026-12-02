@@ -11,11 +11,12 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, QUI)
 
 from mimica.features import GESTURES, WindowFeatures, frame_features  # noqa: E402
+from mimica.protocol import status_texto  # noqa: E402
 
 NEUTRO = 0
 CONF_NEUTRO = 60
 CONF_MIN = 70       # abaixo disso o gesto suavizado vira neutro
-VOTOS = 5           # suavização: voto majoritário das últimas 5 predições
+VOTOS = 3           # suavização: voto majoritário das últimas 3 predições (menos latência que 5)
 JANELA = 10
 
 
@@ -59,7 +60,7 @@ def main():
     print("run: classificador=%s de0=%s:%d preview=%d" % (classifier, args.de0, args.port, args.preview))
 
     from mimica.camera import Camera
-    from mimica.pose import PoseEstimator
+    from mimica.pose import PoseEstimator, escolher_maior
     cam = Camera(args.dev, args.width, args.height, rotate180=args.rotate == 180)
     print("run: câmera %s %dx%d" % (cam.dev, args.width, args.height))
     pose = PoseEstimator(args.pose_model)
@@ -85,6 +86,7 @@ def main():
     wf = WindowFeatures(JANELA)
     historico = deque(maxlen=VOTOS)
     lm = None
+    outros = []
     gesto, conf, visto = NEUTRO, CONF_NEUTRO, False
     fps = 0.0
     t_ant = time.monotonic()
@@ -106,7 +108,10 @@ def main():
             n_nulos = 0
 
             if i % max(1, args.det_every) == 0:
-                lm = pose.detect(frame)
+                poses = pose.detect_todas(frame)
+                k = escolher_maior(poses, frame.shape[1], frame.shape[0])
+                lm = None if k is None else poses[k]
+                outros = [p for j, p in enumerate(poses) if j != k]
             i += 1
 
             if lm is None:
@@ -134,11 +139,11 @@ def main():
             if sender is not None:
                 sender.send(gesto, conf, visto)
             st = sender.last_status() if sender is not None else None
-            de0 = "%d/%d/%d" % (st[1], st[2], st[3]) if st else "--"
+            de0 = status_texto(st, sender.status_age() if sender is not None else None)
 
             if preview is not None:
                 texto = "%s %d%% | %.1f fps | DE0: %s" % (GESTURES[gesto], conf, fps, de0)
-                preview.update(annotate(frame, lm, texto))
+                preview.update(annotate(frame, lm, texto, outros))
 
             if agora - t_rel >= 5.0:
                 print("fps=%.1f gesto=%s conf=%d de0=%s" % (n_quadros / (agora - t_rel), GESTURES[gesto], conf, de0),

@@ -15,43 +15,81 @@ namespace aracno { namespace app {
 // costas=true (--costas, câmera atrás da aranha): espelho visto de trás, a pessoa vê a aranha de costas:
 //   braço direito → pata da frente DIREITA (M_RAISE_RF; baixa com M_LOWER_RF) · braço esquerdo → pata ESQUERDA (M_RAISE_LF; baixa com M_LOWER_LF)
 //   "oi" → M_WAVE_LF (o main escolhe o Motion; o código é o mesmo WAVE_REQUEST) e baixa com LOWER_L_REQUEST (a LF fica no ar)
+// Standby (sleep_after_ms > 0): começa DORMINDO (deitada, servos desligados; só o "oi" acorda); DORMINDO → ACORDANDO (levanta com o boot
+// completo e já acena) → ATIVA (regras acima) → sem pessoa por sleep_after_ms → DEITANDO (M_LIE_DOWN, depois Spider::sleep()) → DORMINDO.
 // Só devolve STOP e os códigos especiais abaixo: nunca uma marcha. O main os trata como CROUCH para a segurança
 // e dispara o Motion só com o stepper ocioso. Enquanto o stepper está ocupado devolve o código do movimento em
 // curso (NUNCA STOP: stop_after_cycle() é inócuo com 1 ciclo, mas um STOP no meio do aceno confundiria a pose).
 class Mimica {
 public:
-    enum Pose { POSE_STAND = 0, POSE_RAISED_L = 1, POSE_RAISED_R = 2 };
+    // Pose do AJS1: 0-2 vêm do último movimento concluído; 3-5 são o estado de standby.
+    enum Pose { POSE_STAND = 0, POSE_RAISED_L = 1, POSE_RAISED_R = 2, POSE_SLEEPING = 3, POSE_WAKING = 4, POSE_LYING_DOWN = 5 };
+    enum State { DORMINDO = 0, ACORDANDO, ATIVA, DEITANDO };
 
     // Códigos especiais fora de aracno::Action (0xFC-0xFE são do Demo).
     static const uint8_t RAISE_L_REQUEST = 0xFB;   // M_RAISE_LF ×1
     static const uint8_t RAISE_R_REQUEST = 0xFA;   // M_RAISE_RF ×1
     static const uint8_t WAVE_REQUEST = 0xF9;      // M_WAVE ×1 (M_WAVE_LF com --costas); os 3 balanços fazem parte do movimento
-    static const uint8_t LOWER_REQUEST = 0xF8;     // M_LOWER_RF ×1 (descida gentil: baixa a RF e devolve o peso uma pata por vez)
-    static const uint8_t LOWER_L_REQUEST = 0xF7;   // M_LOWER_LF ×1 (descida gentil espelhada; usado com a pata esquerda no ar)
+    static const uint8_t LOWER_REQUEST = 0xF8;     // M_LOWER_RF ×1 (descida: baixa a RF, desfaz a inclinação e devolve a pata do meio)
+    static const uint8_t LOWER_L_REQUEST = 0xF7;   // M_LOWER_LF ×1 (descida espelhada; usado com a pata esquerda no ar)
+    static const uint8_t SLEEP_REQUEST = 0xF6;     // DEITANDO: o main dispara M_LIE_DOWN e, concluído, chama Spider::sleep()
     static const uint8_t STAND_REQUEST = Demo::STAND_REQUEST;   // 0xFE: levantar (M_STAND), igual ao do Demo
 
     static const int DEBOUNCE = 3;        // pacotes consecutivos iguais para mudar o alvo
     static const uint8_t MIN_CONF = 60;   // confiança mínima de um gesto ≠ neutro
 
-    explicit Mimica(uint8_t speed, bool costas = false)
-        : speed_(speed), costas_(costas), stood_(false), stand_seen_(false), target_(net::G_NEUTRO), cand_(net::G_NEUTRO), cand_n_(0), cand_seq_(0),
-          wave_armed_(true), wave_pending_lower_(false), pending_left_(false), inflight_(motor::M_NONE), pose_(POSE_STAND) {}
+    // sleep_after_ms: sem pessoa por este tempo → deita e desliga os servos; 0 = nunca dorme e começa em pé, como sempre (ATIVA).
+    explicit Mimica(uint8_t speed, bool costas = false, uint32_t sleep_after_ms = 0)
+        : speed_(speed), costas_(costas), sleep_after_ms_(sleep_after_ms), state_(sleep_after_ms ? DORMINDO : ATIVA),
+          stood_(false), stand_seen_(false), target_(net::G_NEUTRO), cand_(net::G_NEUTRO), cand_n_(0), cand_seq_(0),
+          wave_armed_(true), wave_pending_lower_(false), pending_left_(false), wake_wave_(false), idle_ms_(0), idle_seq_(0),
+          have_time_(false), last_ms_(0), inflight_(motor::M_NONE), pose_(POSE_STAND) {}
 
-    Cmd next(const motor::Spider& sp, const net::GesturePacket& g, bool linked) {
+    // now_ms: relógio do laço (ms); só serve ao contador de ausência (sleep_after_ms), então pode ficar 0 com sleep_after_ms = 0.
+    Cmd next(const motor::Spider& sp, const net::GesturePacket& g, bool linked, uint32_t now_ms = 0) {
         Cmd c; c.action = STOP; c.speed = speed_;
+        uint32_t dt = have_time_ ? now_ms - last_ms_ : 0;
+        have_time_ = true; last_ms_ = now_ms;
         update_pose(sp);
+        track_presence(g, linked, dt);
 
-        // 1. tombo/trava: reinicia o estado; o main faz o wake() escalonado. Depois, levanta de novo.
+        // 1. tombo/trava: reinicia o estado; o main faz o wake() escalonado. Depois, levanta de novo (dormindo, continua dormindo).
         if (sp.aborted()) {
             stood_ = false; stand_seen_ = false;
             target_ = net::G_NEUTRO; cand_n_ = 0;   // depois de um tombo, o gesto precisa ser visto de novo (3 pacotes novos)
             wave_pending_lower_ = false; pending_left_ = false; wave_armed_ = true; inflight_ = motor::M_NONE;
+            wake_wave_ = false; idle_ms_ = 0;
+            if (sleep_after_ms_ && (state_ == ATIVA || state_ == DEITANDO)) state_ = ACORDANDO;
             return c;
         }
+
+        // 1b. standby
+        if (state_ == DORMINDO) {
+            debounce(g, linked);   // o debounce segue rodando: o "oi" acorda; braços são ignorados
+            if (!(linked && target_ == net::G_OI)) return c;
+            // O "oi" que acordou vira o aceno de boot (wake_wave_): o alvo continua "oi" e a regra 8 fica desarmada até o gesto mudar (depois do boot, 3 pacotes novos)
+            state_ = ACORDANDO; wake_wave_ = true; wave_armed_ = false; stood_ = false; stand_seen_ = false; idle_ms_ = 0;   // segue direto: levantar já neste ciclo
+        }
+        if (state_ == DEITANDO) {
+            if (sp.asleep()) {   // M_LIE_DOWN concluído e servos desligados
+                state_ = DORMINDO;
+                target_ = net::G_NEUTRO; cand_ = net::G_NEUTRO; cand_n_ = 0;
+                wave_pending_lower_ = false; pending_left_ = false; wave_armed_ = true; inflight_ = motor::M_NONE;
+                wake_wave_ = false; stood_ = false; stand_seen_ = false;
+                return c;
+            }
+            c.action = SLEEP_REQUEST;
+            return c;
+        }
+
+        // 1c. o aceno do boot só vale se o link se mantém: link perdido durante o boot → cancela sem acenar
+        if (wake_wave_ && !linked) wake_wave_ = false;
+
         if (!stood_) {
             if (sp.busy() && sp.current() == motor::M_STAND) stand_seen_ = true;
             else if (!sp.busy() && stand_seen_ && sp.last_completed() == motor::M_STAND) stood_ = true;
             if (!stood_) { c.action = STAND_REQUEST; return c; }
+            state_ = ATIVA;
         }
 
         // 2. gesto estável (debounce por pacote novo)
@@ -63,7 +101,7 @@ public:
             motor::Motion cur = sp.current();
             if (cur == motor::M_RAISE_LF || cur == motor::M_RAISE_RF) inflight_ = cur;
             if ((cur == motor::M_WAVE || cur == motor::M_WAVE_LF) && !wave_pending_lower_) {
-                wave_pending_lower_ = true; wave_armed_ = false;
+                wave_pending_lower_ = true; wave_armed_ = false; wake_wave_ = false;
                 if (cur == motor::M_WAVE_LF) pending_left_ = true;   // a LF fica no ar: o LOWER certo é o espelhado
             }
             if (cur == motor::M_LOWER_RF || cur == motor::M_LOWER_LF) { wave_pending_lower_ = false; pending_left_ = false; }
@@ -80,6 +118,9 @@ public:
         //    (entre o fim do M_WAVE e o fim do M_LOWER_RF, ou do M_WAVE_LF e o fim do M_LOWER_LF, a pose() derivada já vale STAND com a RF (ou a LF, em costas) ainda no ar).
         if (wave_pending_lower_) { c.action = (pending_left_ || pose_ == POSE_RAISED_L) ? LOWER_L_REQUEST : LOWER_REQUEST; return c; }
 
+        // 4b. aceno do boot: ela acordou com o "oi" e já responde, mesmo que o alvo já não seja "oi" (uma vez; limpo quando o WAVE começa)
+        if (wake_wave_ && pose_ == POSE_STAND) { c.action = WAVE_REQUEST; return c; }
+
         // 5. espelho
         Pose want = POSE_STAND;
         if (target_ == net::G_BRACO_DIR) want = costas_ ? POSE_RAISED_R : POSE_RAISED_L;
@@ -91,14 +132,26 @@ public:
         if (pose_ == POSE_STAND && want != POSE_STAND) { c.action = (want == POSE_RAISED_L) ? RAISE_L_REQUEST : RAISE_R_REQUEST; return c; }
         // 8. em pé e o alvo é "oi" → acena uma vez por gesto (re-arma quando o alvo deixa de ser "oi")
         if (pose_ == POSE_STAND && target_ == net::G_OI && wave_armed_ && !wave_pending_lower_) { c.action = WAVE_REQUEST; return c; }
-        // 9.
+        // 9. em pé, ocioso, sem pendência e sem pessoa há sleep_after_ms → deita (com a pata no ar, as regras 4/6 já baixaram: sem pessoa o alvo é neutro)
+        if (sleep_after_ms_ && pose_ == POSE_STAND && idle_ms_ >= sleep_after_ms_) { state_ = DEITANDO; c.action = SLEEP_REQUEST; return c; }
         return c;
     }
 
-    // Pose derivada de sp.last_completed() (M_RAISE_x → levantada; M_LOWER_RF/M_LOWER_LF/M_SLEEP_POSE/M_STAND → em pé; outro mantém).
-    uint8_t pose() const { return static_cast<uint8_t>(pose_); }
+    // Pose para o AJS1: em standby, 3 dormindo / 4 acordando / 5 deitando; senão a derivada de sp.last_completed()
+    // (M_RAISE_x → levantada; M_LOWER_RF/M_LOWER_LF/M_SLEEP_POSE/M_STAND → em pé; outro mantém).
+    uint8_t pose() const {
+        if (state_ == DORMINDO) return POSE_SLEEPING;
+        if (state_ == ACORDANDO) return POSE_WAKING;
+        if (state_ == DEITANDO) return POSE_LYING_DOWN;
+        return static_cast<uint8_t>(pose_);
+    }
     bool stood() const { return stood_; }
     uint8_t target() const { return target_; }
+    State state() const { return state_; }
+    // Há um aceno de boot pendente (acordou com o "oi"); para o log do main.
+    bool wake_wave() const { return wake_wave_; }
+    // Tempo sem pessoa (ms), com granularidade do laço; para o log do main.
+    uint32_t idle_ms() const { return idle_ms_; }
 
 private:
     static uint8_t code_for(motor::Motion m) {
@@ -110,6 +163,7 @@ private:
         case motor::M_WAVE_LF:    return WAVE_REQUEST;
         case motor::M_LOWER_RF:   return LOWER_REQUEST;
         case motor::M_LOWER_LF:   return LOWER_L_REQUEST;
+        case motor::M_LIE_DOWN:   return SLEEP_REQUEST;
         default:                  return STOP;
         }
     }
@@ -124,6 +178,14 @@ private:
         case motor::M_STAND:      pose_ = POSE_STAND; break;
         default: break;
         }
+    }
+
+    // Contador de ausência: zera a cada pacote NOVO com pessoa (flags bit0) e link ok; senão cresce com o tempo do laço.
+    void track_presence(const net::GesturePacket& g, bool linked, uint32_t dt) {
+        bool fresh = g.seq != idle_seq_;
+        idle_seq_ = g.seq;
+        if (fresh && linked && (g.flags & 1u)) idle_ms_ = 0;
+        else if (idle_ms_ < 0xFFFFFFFFu - dt) idle_ms_ += dt;
     }
 
     void debounce(const net::GesturePacket& g, bool linked) {
@@ -142,11 +204,16 @@ private:
 
     uint8_t speed_;
     bool costas_;
+    uint32_t sleep_after_ms_;
+    State state_;
     bool stood_, stand_seen_;
     uint8_t target_, cand_;
     int cand_n_;
     uint32_t cand_seq_;
-    bool wave_armed_, wave_pending_lower_, pending_left_;
+    bool wave_armed_, wave_pending_lower_, pending_left_, wake_wave_;
+    uint32_t idle_ms_, idle_seq_;
+    bool have_time_;
+    uint32_t last_ms_;
     motor::Motion inflight_;
     Pose pose_;
 };

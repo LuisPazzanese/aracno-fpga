@@ -46,7 +46,7 @@ class TestRules(unittest.TestCase):
         self.assertEqual(classify_rules([make_lm(p16=(0.34, 0.10))] * 10)[0], BRACO_DIR)
 
     def test_oscilacao_pequena_nao_e_oi(self):
-        # pico-a-pico 0.02 < 0.30*S = 0.06
+        # pico-a-pico 0.02 < 0.35*S = 0.07
         self.assertEqual(classify_rules(acenando("p16", y=0.35, amp=0.01))[0], NEUTRO)
 
     def test_oscilacao_abaixo_do_cotovelo_nao_e_oi(self):
@@ -59,6 +59,39 @@ class TestRules(unittest.TestCase):
     def test_oi_senoidal(self):
         janela = [make_lm(p16=(0.34 + 0.06 * math.sin(k * 1.2), 0.35)) for k in range(10)]
         self.assertEqual(classify_rules(janela)[0], OI)
+
+    # --- "oi" x braço levantado (pulso 16 = braço direito; ombro em y=0.30, S=0.20) ---
+
+    def test_braco_levantado_com_tremor_e_braco(self):
+        # pico-a-pico 0.10*S = 0.02 e 2 trocas de sinal: mão parada, não é aceno
+        xs = [0.34, 0.35, 0.36, 0.35, 0.34, 0.35, 0.35, 0.35, 0.35, 0.35]
+        janela = [make_lm(p16=(x, 0.10)) for x in xs]
+        self.assertEqual(classify_rules(janela), (BRACO_DIR, 90))
+
+    def test_aceno_acima_da_cabeca_e_oi(self):
+        # pico-a-pico 0.5*S = 0.10, 9 trocas
+        self.assertEqual(classify_rules(acenando("p16", y=0.10, amp=0.05)), (OI, 90))
+
+    def test_aceno_fraco_e_neutro(self):
+        # pico-a-pico 0.25*S = 0.05: nem parado (>= 0.20*S) nem aceno (< 0.35*S)
+        self.assertEqual(classify_rules(acenando("p16", y=0.10, amp=0.025)), (NEUTRO, 60))
+        self.assertEqual(classify_rules(acenando("p15", y=0.10, x0=0.66, amp=0.025)), (NEUTRO, 60))
+
+    def test_so_duas_trocas_nao_e_oi(self):
+        # amplitude larga (0.5*S) mas só ida, volta e ida: 2 trocas; mão não está parada -> neutro
+        xs = [0.30, 0.33, 0.36, 0.39, 0.36, 0.33, 0.30, 0.33, 0.36, 0.39]
+        janela = [make_lm(p16=(x, 0.35)) for x in xs]
+        self.assertEqual(classify_rules(janela)[0], NEUTRO)
+        janela = [make_lm(p16=(x, 0.10)) for x in xs]
+        self.assertEqual(classify_rules(janela)[0], NEUTRO)
+
+    def test_andar_de_lado_com_braco_levantado_continua_braco(self):
+        # o corpo todo desloca 0.2 em x; relativo ao meio dos ombros a mão está parada
+        janela = []
+        for k in range(10):
+            d = 0.02 * k
+            janela.append(make_lm(p11=(0.60 + d, 0.30), p12=(0.40 + d, 0.30), p16=(0.34 + d, 0.10)))
+        self.assertEqual(classify_rules(janela)[0], BRACO_DIR)
 
 
 if __name__ == "__main__":

@@ -149,22 +149,28 @@ struct Rig {
     int norder;
     int wave_busy_cycles;
     bool costas;   // o main escolhe M_WAVE_LF no lugar de M_WAVE quando --costas
+    int sleeps;            // vezes que o main chamou Spider::sleep()
+    uint32_t last_person;  // instante do último pacote novo com pessoa (flags bit0) e link ok
+    uint32_t lie_t;        // instante do último start de M_LIE_DOWN
 
-    explicit Rig(bool costas_ = false) : m(30, costas_), linked(true), t(10000), norder(0), wave_busy_cycles(0), costas(costas_) {
+    // sleep_ms > 0: standby (a aranha começa dormindo, como o main: Spider::sleep() logo depois do arm_dark); 0 = em pé ao ligar, como sempre.
+    explicit Rig(bool costas_ = false, uint32_t sleep_ms = 0) : m(30, costas_, sleep_ms), linked(true), t(10000), norder(0), wave_busy_cycles(0), costas(costas_),
+                                                               sleeps(0), last_person(0), lie_t(0) {
         pwm.init(&regs);
         sp.attach(&pwm);
         g.seq = 0; g.gesture = net::G_NEUTRO; g.conf = 0; g.flags = 0;
         std::memset(starts, 0, sizeof starts);
+        if (sleep_ms) sp.sleep();
     }
 
     void started(Motion mo, uint8_t reps) {
         if (sp.busy()) return;
-        if (sp.start(mo, reps, t)) { ++starts[mo]; if (norder < 64) order[norder++] = mo; }
+        if (sp.start(mo, reps, t)) { ++starts[mo]; if (norder < 64) order[norder++] = mo; if (mo == M_LIE_DOWN) lie_t = t; }
     }
 
     // Um ciclo do laço de 20 ms: cérebro → despacho do main → settle → tick. Devolve o código do cérebro.
     uint8_t cycle() {
-        Cmd c = m.next(sp, g, linked);
+        Cmd c = m.next(sp, g, linked, t);
         if (sp.aborted()) sp.wake();   // main: escalonado, uma perna por tick
         else switch (c.action) {
             case Mimica::STAND_REQUEST:  if (!sp.busy() && sp.current() != M_STAND) started(M_STAND, 1); break;
@@ -173,6 +179,12 @@ struct Rig {
             case Mimica::WAVE_REQUEST:    started(costas ? M_WAVE_LF : M_WAVE, 1); break;
             case Mimica::LOWER_REQUEST:   started(M_LOWER_RF, 1); break;
             case Mimica::LOWER_L_REQUEST: started(M_LOWER_LF, 1); break;
+            case Mimica::SLEEP_REQUEST:   // main: M_LIE_DOWN com o stepper ocioso; concluído, Spider::sleep()
+                if (!sp.busy()) {
+                    if (sp.last_completed() != M_LIE_DOWN) started(M_LIE_DOWN, 1);
+                    else if (!sp.asleep()) { sp.sleep(); ++sleeps; }
+                }
+                break;
             default:   // STOP (o main: motion_for(STOP) = M_NONE → stop_after_cycle se ocupado); nunca anda
                 CHECK(c.action == STOP, "o cérebro só devolve STOP ou código especial");
                 if (sp.busy()) sp.stop_after_cycle();
@@ -185,8 +197,16 @@ struct Rig {
     // Um pacote novo (seq novo) com o gesto dado e um ciclo do laço.
     uint8_t send(uint8_t gesture, uint8_t conf = 90, uint8_t flags = 1) {
         ++g.seq; g.gesture = gesture; g.conf = conf; g.flags = flags;
+        if ((flags & 1u) && linked) last_person = t;
         return cycle();
     }
+    // `cycles` ciclos do laço; a cada `every` ciclos chega um pacote novo (every = 0: nenhum). Devolve o último código.
+    uint8_t run(int cycles, uint8_t gesture, uint8_t conf, uint8_t flags, int every = 5) {
+        uint8_t c = STOP;
+        for (int i = 0; i < cycles; ++i) c = (every && i % every == 0) ? send(gesture, conf, flags) : cycle();
+        return c;
+    }
+    uint8_t quiet(int cycles) { return run(cycles, net::G_NEUTRO, 0, 0); }   // o Pi não vê ninguém: pacote sem pessoa a 10 Hz
     void idle(int max = 600) { int k = 0; while ((sp.busy() || sp.aborted()) && k++ < max) cycle(); }
     void stand_up() {   // roda até levantar e ficar ocioso, com pacotes neutros
         int k = 0;
@@ -270,16 +290,16 @@ static void mimica_tests() {
         CHECK(r.starts[M_LOWER_RF] == 0, "L → R nunca usa M_LOWER_RF");
     }
 
-    // --- oi ×3 → WAVE uma vez (1 start, 26 passos com os 3 balanços), 0xF9 durante todo o movimento, depois LOWER (M_LOWER_RF, nunca M_SLEEP_POSE); sem novo WAVE com o gesto mantido
+    // --- oi ×3 → WAVE uma vez (1 start, 12 passos com os 3 balanços), 0xF9 durante todo o movimento, depois LOWER (M_LOWER_RF, nunca M_SLEEP_POSE); sem novo WAVE com o gesto mantido
     {
         Rig r; r.stand_up();
         CHECK(r.send(net::G_OI) == STOP && r.send(net::G_OI) == STOP, "2 oi: ainda nada");
         CHECK(r.send(net::G_OI) == Mimica::WAVE_REQUEST, "3º oi → WAVE_REQUEST");
         CHECK(r.sp.busy() && r.sp.current() == M_WAVE, "M_WAVE disparado");
-        CHECK(r.sp.step_count() == 26, "um único start do M_WAVE já traz transferência de peso, aceno e 3 balanços (26 passos)");
+        CHECK(r.sp.step_count() == 12, "um único start do M_WAVE já traz preparo, balanço, aceno e 3 balanços do quadril (12 passos)");
         r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy (nunca STOP)");
         CHECK(r.sp.last_completed() == M_WAVE, "o WAVE completou (STOP não o cortou)");
-        CHECK(r.wave_busy_cycles >= 26, "WAVE ocupou >= 26 ciclos do laço (26 passos num único start)");
+        CHECK(r.wave_busy_cycles >= 12, "WAVE ocupou >= 12 ciclos do laço (12 passos num único start)");
         CHECK(r.m.pose() == Mimica::POSE_STAND, "pose() derivada ainda STAND com a RF no ar");
         CHECK(r.cycle() == Mimica::LOWER_REQUEST, "após o WAVE: LOWER_REQUEST (antes de qualquer outro pedido)");
         r.run_busy_expect(Mimica::LOWER_REQUEST, "LOWER busy");
@@ -441,7 +461,7 @@ static void costas_tests() {
         CHECK(r.sp.current() == M_LOWER_LF && r.starts[M_LOWER_RF] == 0, "costas: pose L baixa com M_LOWER_LF");
         r.idle();
     }
-    // --- oi ×3 → M_WAVE_LF (não M_WAVE) com 0xF9 durante os 18 passos; depois LOWER_L_REQUEST (LF no ar), nunca LOWER_REQUEST
+    // --- oi ×3 → M_WAVE_LF (não M_WAVE) com 0xF9 durante os 12 passos; depois LOWER_L_REQUEST (LF no ar), nunca LOWER_REQUEST
     {
         Rig r(true); r.stand_up();
         CHECK(r.send(net::G_OI) == STOP && r.send(net::G_OI) == STOP, "costas: 2 oi: ainda nada");
@@ -449,7 +469,7 @@ static void costas_tests() {
         CHECK(r.sp.busy() && r.sp.current() == M_WAVE_LF && r.starts[M_WAVE] == 0, "costas: oi dispara M_WAVE_LF, não M_WAVE");
         r.run_busy_expect(Mimica::WAVE_REQUEST, "costas: WAVE_LF busy (nunca STOP)");
         CHECK(r.sp.last_completed() == M_WAVE_LF, "costas: o WAVE_LF completou");
-        CHECK(r.wave_busy_cycles >= 26, "costas: WAVE_LF ocupou >= 26 ciclos do laço (26 passos num único start)");
+        CHECK(r.wave_busy_cycles >= 12, "costas: WAVE_LF ocupou >= 12 ciclos do laço (12 passos num único start)");
         CHECK(r.m.pose() == Mimica::POSE_STAND, "costas: pose() derivada ainda STAND com a LF no ar");
         CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "costas: após o WAVE_LF: LOWER_L_REQUEST");
         CHECK(r.sp.busy() && r.sp.current() == M_LOWER_LF, "costas: baixa com M_LOWER_LF");
@@ -543,10 +563,271 @@ static void costas_tests() {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// (c) Standby: dorme → só o "oi" acorda → boot completo + aceno → sem pessoa deita e desliga → novo "oi" acorda de novo
+
+static const uint32_t SL = 15000;   // --dorme-s 15
+
+static bool servos_off(Rig& r) {
+    for (int c = 0; c < 18; ++c) if (r.regs.reg[c][3] != 1 || !r.pwm.aborted(c)) return false;
+    return true;
+}
+
+// Acorda com 3 pacotes de `gesture` e sobe: devolve o código do ciclo em que o boot termina (WAVE_REQUEST se ela vai acenar).
+static uint8_t boot_with(Rig& r, uint8_t gesture, uint8_t conf, uint8_t flags) {
+    uint8_t c = 0;
+    int k = 0;
+    do { c = r.send(gesture, conf, flags); } while (c == Mimica::STAND_REQUEST && k++ < 4000);
+    return c;
+}
+
+static void standby_tests() {
+    // --- começa dormindo: braços e neutro são ignorados; nada se move; servos soltos; pose AJS1 = 3
+    {
+        Rig r(false, SL);
+        CHECK(r.m.state() == Mimica::DORMINDO && r.m.pose() == 3 && r.sp.asleep() && servos_off(r), "começa DORMINDO: pose 3, servos soltos");
+        CHECK(r.cycle() == STOP, "dormindo: STOP");
+        uint8_t bad = 0;
+        for (int i = 0; i < 12; ++i) if (r.send(net::G_BRACO_DIR) != STOP) bad = 1;   // 12 seguidos: o debounce estabiliza o alvo no braço
+        for (int i = 0; i < 12; ++i) if (r.send(net::G_BRACO_ESQ) != STOP) bad = 1;
+        for (int i = 0; i < 12; ++i) if (r.send(net::G_NEUTRO, 0, 0) != STOP) bad = 1;
+        CHECK(!bad && r.norder == 0 && r.m.state() == Mimica::DORMINDO && r.sp.asleep() && servos_off(r), "dormindo: braços (e neutro) ignorados, nada dispara, servos continuam soltos");
+        CHECK(r.send(net::G_OI) == STOP && r.send(net::G_OI) == STOP && r.m.state() == Mimica::DORMINDO, "2 oi: ainda dormindo");
+        CHECK(r.send(net::G_BRACO_DIR) == STOP && r.send(net::G_OI) == STOP && r.send(net::G_OI) == STOP && r.m.state() == Mimica::DORMINDO, "oi interrompido por braço: não acorda");
+        CHECK(r.send(net::G_OI) == Mimica::STAND_REQUEST, "3 oi seguidos acordam: STAND_REQUEST");
+        CHECK(r.m.state() == Mimica::ACORDANDO && r.m.pose() == 4 && r.sp.busy() && r.sp.current() == M_STAND && !r.sp.asleep(), "acordando: pose 4, M_STAND disparado (boot completo), servos religados pelo STAND");
+    }
+    // --- oi acorda, levanta (M_STAND) e JÁ ACENA (WAVE), baixa (LOWER); o oi mantido não acena de novo
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 2);
+        uint8_t c = boot_with(r, net::G_OI, 90, 1);
+        CHECK(c == Mimica::WAVE_REQUEST, "fim do boot: WAVE_REQUEST (aceno de boot)");
+        CHECK(r.sp.busy() && r.sp.current() == M_WAVE && r.m.state() == Mimica::ATIVA && r.m.pose() == Mimica::POSE_STAND, "ATIVA e M_WAVE disparado");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        CHECK(r.cycle() == Mimica::LOWER_REQUEST, "depois do WAVE: LOWER_REQUEST");
+        r.run_busy_expect(Mimica::LOWER_REQUEST, "LOWER busy");
+        r.send_n(net::G_OI, 40);   // o oi continua: nada de novo aceno
+        CHECK(r.norder == 3 && r.order[0] == M_STAND && r.order[1] == M_WAVE && r.order[2] == M_LOWER_RF, "ordem: STAND, WAVE, LOWER_RF");
+        CHECK(r.starts[M_WAVE] == 1 && r.m.state() == Mimica::ATIVA, "um único aceno com o oi mantido");
+    }
+    // --- o oi parou durante o boot (só pacotes neutros desde o 3º oi): ela liga e já responde mesmo assim; o gesto do boot não conta de novo
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        uint8_t c = boot_with(r, net::G_NEUTRO, 0, 1);
+        CHECK(c == Mimica::WAVE_REQUEST, "oi parou durante o boot: WAVE_REQUEST mesmo assim");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        CHECK(r.sp.last_completed() == M_WAVE, "o aceno de boot completou");
+        CHECK(r.cycle() == Mimica::LOWER_REQUEST, "e baixa");
+        r.idle();
+        CHECK(r.norder == 3 && r.order[1] == M_WAVE && r.order[2] == M_LOWER_RF && r.starts[M_WAVE] == 1, "ordem: STAND, WAVE, LOWER_RF (um aceno só)");
+        for (int i = 0; i < 100; ++i) r.send(net::G_NEUTRO, 0, 1);
+        CHECK(r.starts[M_WAVE] == 1, "sem novo aceno");
+    }
+    // --- link perdido durante o boot: sem aceno; link perdido e voltou durante o boot: idem
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        for (int i = 0; i < 10; ++i) r.send(net::G_NEUTRO, 0, 1);
+        r.linked = false;
+        uint8_t c = 0;
+        int k = 0;
+        do { c = r.send(net::G_NEUTRO, 0, 1); } while (c == Mimica::STAND_REQUEST && k++ < 4000);
+        CHECK(c == STOP && r.m.state() == Mimica::ATIVA && r.starts[M_WAVE] == 0, "link perdido durante o boot: sem aceno");
+        r.idle();
+        r.linked = true;
+        for (int i = 0; i < 30; ++i) r.send(net::G_OI);
+        CHECK(r.starts[M_WAVE] == 1 && r.norder >= 2, "o aceno de boot não fica guardado: só um oi novo (≥ 3 pacotes) acena");
+    }
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        for (int i = 0; i < 10; ++i) r.send(net::G_NEUTRO, 0, 1);
+        r.linked = false; r.send(net::G_NEUTRO, 0, 1); r.linked = true;   // piscou durante o boot
+        uint8_t c = boot_with(r, net::G_NEUTRO, 0, 1);
+        CHECK(c == STOP && r.starts[M_WAVE] == 0, "link piscou durante o boot: sem aceno");
+        r.idle();
+    }
+    // --- sem pessoa por 15 s (a partir do último pacote COM pessoa): fica em pé, baixa a pata se preciso, deita (M_LIE_DOWN), desliga os servos e volta a dormir
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        uint8_t c = boot_with(r, net::G_OI, 90, 1);
+        CHECK(c == Mimica::WAVE_REQUEST, "pré: boot + aceno");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        r.cycle(); r.run_busy_expect(Mimica::LOWER_REQUEST, "LOWER busy");
+        // pessoa presente (mesmo parada) a cada 100 ms: não dorme, nem em 40 s
+        r.run(2000, net::G_NEUTRO, 0, 1);
+        CHECK(r.m.state() == Mimica::ATIVA && r.starts[M_LIE_DOWN] == 0 && r.m.pose() == Mimica::POSE_STAND, "com pessoa (flags bit0) nunca dorme");
+        // ausência medida a partir do último pacote com pessoa (o tempo vem do relógio do laço)
+        const uint32_t t_gone = r.t;
+        bool seen_deitando = false, pose5 = false;
+        for (int i = 0; i < 1200 && !r.sleeps; ++i) {
+            if (i % 5 == 0) r.send(net::G_NEUTRO, 0, 0); else r.cycle();
+            if (r.m.state() == Mimica::DEITANDO) { seen_deitando = true; if (r.m.pose() == 5) pose5 = true; }
+        }
+        CHECK(seen_deitando && pose5, "DEITANDO (pose AJS1 5)");
+        CHECK(r.starts[M_LIE_DOWN] == 1 && r.order[r.norder - 1] == M_LIE_DOWN, "último movimento: M_LIE_DOWN");
+        CHECK(r.lie_t - r.last_person >= SL && r.lie_t - t_gone >= SL - 200, "só deita depois de 15 s sem pessoa");
+        CHECK(r.lie_t - r.last_person < SL + 300, "e deita logo depois dos 15 s");
+        CHECK(r.sleeps == 1, "Spider::sleep() chamado uma vez");
+        r.cycle();
+        CHECK(r.m.state() == Mimica::DORMINDO && r.m.pose() == 3 && r.sp.asleep() && servos_off(r) && !r.sp.busy(), "dormindo de novo: pose 3, servos soltos");
+        // novo oi acorda de novo: boot completo (2º M_STAND) e aceno
+        CHECK(r.send(net::G_OI) == STOP && r.send(net::G_OI) == STOP && r.m.state() == Mimica::DORMINDO, "dormindo de novo: 2 oi ainda nada");
+        CHECK(r.send(net::G_OI) == Mimica::STAND_REQUEST && r.m.state() == Mimica::ACORDANDO && r.sp.current() == M_STAND && !r.sp.asleep(), "3º oi acorda de novo");
+        c = boot_with(r, net::G_OI, 90, 1);
+        CHECK(c == Mimica::WAVE_REQUEST, "2º boot termina com aceno");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        r.cycle(); r.run_busy_expect(Mimica::LOWER_REQUEST, "LOWER busy");
+        CHECK(r.starts[M_STAND] == 2 && r.starts[M_WAVE] == 2 && r.starts[M_LOWER_RF] == 2 && r.starts[M_LIE_DOWN] == 1 && r.m.state() == Mimica::ATIVA, "2º ciclo completo: STAND, WAVE, LOWER");
+        // pose AJS1 em ATIVA: 0 em pé, 1 pata esq no ar, 2 pata dir no ar
+        CHECK(r.m.pose() == 0, "ATIVA em pé: pose 0");
+        r.send_n(net::G_BRACO_DIR, 3); r.idle(); r.cycle();
+        CHECK(r.m.pose() == 1, "ATIVA pata esq no ar: pose 1");
+        r.send_n(net::G_BRACO_ESQ, 3); r.idle(); r.cycle(); r.idle(); r.cycle();
+        CHECK(r.m.pose() == 2, "ATIVA pata dir no ar: pose 2");
+    }
+    // --- sem pessoa com a pata no ar: baixa ANTES de deitar (sleep_after curto: a ausência já passou do limite quando o RAISE termina)
+    {
+        Rig r(false, 200);
+        r.send_n(net::G_OI, 3);
+        uint8_t c = boot_with(r, net::G_OI, 90, 1);
+        CHECK(c == Mimica::WAVE_REQUEST, "pré: boot + aceno");
+        for (int k = 0; r.sp.busy() && k < 2000; ++k) r.send(net::G_NEUTRO, 0, 1);   // pessoa presente a cada ciclo: a ausência não corre
+        for (int k = 0; (r.sp.busy() || r.m.state() != Mimica::ATIVA || r.sp.last_completed() != M_LOWER_RF) && k < 2000; ++k) r.send(net::G_NEUTRO, 0, 1);
+        CHECK(r.sp.last_completed() == M_LOWER_RF && r.m.state() == Mimica::ATIVA && r.starts[M_LIE_DOWN] == 0, "pré: em pé, ATIVA");
+        CHECK(r.send_n(net::G_BRACO_DIR, 3) == Mimica::RAISE_L_REQUEST && r.sp.current() == M_RAISE_LF, "pré: RAISE_LF em curso");
+        r.run(400, net::G_NEUTRO, 0, 0, 1);   // a pessoa sumiu logo depois de levantar o braço
+        bool ordered = r.norder >= 6 && r.order[r.norder - 3] == M_RAISE_LF && r.order[r.norder - 2] == M_LOWER_LF && r.order[r.norder - 1] == M_LIE_DOWN;
+        CHECK(ordered && r.starts[M_LIE_DOWN] == 1 && r.sleeps == 1, "pata no ar e sem pessoa: LOWER_LF antes do M_LIE_DOWN, só então deita e dorme");
+        CHECK(r.m.state() == Mimica::DORMINDO && servos_off(r), "dormindo com a pata no chão");
+    }
+    // --- link perdido dormindo: continua dormindo (o pacote velho do oi não acorda quando o link volta)
+    {
+        Rig r(false, SL);
+        r.linked = false;
+        for (int i = 0; i < 40; ++i) r.send(net::G_OI);
+        CHECK(r.m.state() == Mimica::DORMINDO && r.norder == 0 && r.sp.asleep() && servos_off(r), "link caído: oi não acorda");
+        r.linked = true;
+        for (int i = 0; i < 20; ++i) r.cycle();
+        CHECK(r.m.state() == Mimica::DORMINDO && r.norder == 0, "link volta com o pacote velho: continua dormindo");
+        CHECK(r.send_n(net::G_OI, 3) == Mimica::STAND_REQUEST, "3 oi novos acordam");
+    }
+    // --- link caído com pacotes "com pessoa" (velhos) não zera a ausência: dorme depois de 15 s
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        boot_with(r, net::G_OI, 90, 1);
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        r.cycle(); r.idle();
+        r.linked = false;
+        r.run(1000, net::G_NEUTRO, 90, 1);
+        CHECK(r.sleeps == 1 && r.m.state() == Mimica::DORMINDO && r.starts[M_LIE_DOWN] == 1, "link caído: pacotes com pessoa não valem; dorme");
+    }
+    // --- tombo: dormindo continua dormindo (servos soltos); ATIVA volta a ACORDANDO e levanta de novo SEM acenar; DEITANDO idem
+    {
+        Rig r(false, SL);
+        r.sp.abort_now();
+        CHECK(r.m.next(r.sp, r.g, r.linked, r.t).action == STOP, "dormindo + aborted → STOP");
+        int k = 0;
+        while (r.sp.aborted() && k++ < 200) r.cycle();
+        for (int i = 0; i < 20; ++i) r.cycle();
+        CHECK(!r.sp.aborted() && r.sp.asleep() && servos_off(r) && r.m.state() == Mimica::DORMINDO && r.norder == 0, "tombo dormindo: continua dormindo, servos soltos, nada dispara");
+        CHECK(r.send_n(net::G_OI, 3) == Mimica::STAND_REQUEST, "e o oi ainda acorda");
+    }
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        boot_with(r, net::G_OI, 90, 1);
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        r.cycle(); r.idle();
+        r.sp.abort_now();
+        CHECK(r.m.next(r.sp, r.g, r.linked, r.t).action == STOP && r.m.state() == Mimica::ACORDANDO && r.m.pose() == 4, "tombo ATIVA → ACORDANDO (pose 4), STOP");
+        int k = 0;
+        while (r.sp.aborted() && k++ < 200) r.cycle();
+        uint8_t c = boot_with(r, net::G_OI, 90, 1);
+        CHECK(c != Mimica::WAVE_REQUEST && r.starts[M_STAND] == 2 && r.starts[M_WAVE] == 1 && r.m.state() == Mimica::ATIVA, "depois do tombo levanta de novo e não acena (o aceno de boot é só do oi que acorda)");
+        r.idle();
+        CHECK(r.starts[M_WAVE] == 1, "ainda um único aceno");
+    }
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        boot_with(r, net::G_OI, 90, 1);
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        r.cycle(); r.idle();
+        int k = 0;
+        while (r.m.state() != Mimica::DEITANDO && k++ < 2000) { if (k % 5 == 0) r.send(net::G_NEUTRO, 0, 0); else r.cycle(); }
+        CHECK(r.m.state() == Mimica::DEITANDO && r.sp.busy() && r.sp.current() == M_LIE_DOWN, "DEITANDO com M_LIE_DOWN em curso");
+        r.sp.abort_now();
+        CHECK(r.m.next(r.sp, r.g, r.linked, r.t).action == STOP && r.m.state() == Mimica::ACORDANDO, "tombo DEITANDO → ACORDANDO");
+        k = 0;
+        while (r.sp.aborted() && k++ < 200) r.cycle();
+        for (k = 0; r.m.state() != Mimica::ATIVA && k < 4000; ++k) r.send(net::G_NEUTRO, 0, 0);
+        r.idle();
+        CHECK(r.m.state() == Mimica::ATIVA && r.starts[M_STAND] == 2 && r.sleeps == 0 && !r.sp.asleep() && r.starts[M_WAVE] == 1, "levantou de novo (2º M_STAND), sem dormir e sem acenar");
+    }
+    // --- --dorme-s 0 (sleep_after_ms = 0): nunca dorme e começa em pé, como sempre
+    {
+        Rig r(false, 0);
+        CHECK(r.m.state() == Mimica::ATIVA && !r.sp.asleep() && r.m.pose() == Mimica::POSE_STAND, "sem standby: começa ATIVA, em pé");
+        CHECK(r.cycle() == Mimica::STAND_REQUEST && r.sp.current() == M_STAND, "e levanta ao ligar");
+        r.stand_up();
+        CHECK(r.m.state() == Mimica::ATIVA && r.starts[M_WAVE] == 0, "sem standby: nenhum aceno de boot");
+        r.quiet(5000);   // 100 s sem pessoa
+        CHECK(r.m.state() == Mimica::ATIVA && r.starts[M_LIE_DOWN] == 0 && r.norder == 1 && !r.sp.asleep(), "sem standby: sem pessoa por 100 s não deita");
+    }
+    // --- --costas com standby: M_WAVE_LF no aceno de boot, M_LOWER_LF, depois deita
+    {
+        Rig r(true, SL);
+        r.send_n(net::G_OI, 3);
+        uint8_t c = boot_with(r, net::G_OI, 90, 1);
+        CHECK(c == Mimica::WAVE_REQUEST && r.sp.current() == M_WAVE_LF, "costas: aceno de boot com M_WAVE_LF");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "costas: WAVE_LF busy");
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "costas: LOWER_L_REQUEST");
+        r.run_busy_expect(Mimica::LOWER_L_REQUEST, "costas: LOWER_LF busy");
+        r.quiet(1200);
+        CHECK(r.norder == 4 && r.order[0] == M_STAND && r.order[1] == M_WAVE_LF && r.order[2] == M_LOWER_LF && r.order[3] == M_LIE_DOWN, "costas: STAND, WAVE_LF, LOWER_LF, LIE_DOWN");
+        CHECK(r.starts[M_WAVE] == 0 && r.starts[M_LOWER_RF] == 0 && r.sleeps == 1 && r.m.state() == Mimica::DORMINDO && servos_off(r), "costas: dormindo, sem usar os movimentos da RF");
+    }
+    // --- link ok mas o MESMO pacote repetido (seq parado, flags com pessoa) por > 15 s: só pacote NOVO zera a ausência → deita
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        boot_with(r, net::G_OI, 90, 1);
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        r.cycle(); r.idle();
+        r.send(net::G_NEUTRO, 0, 1);   // último pacote novo, com pessoa
+        CHECK(r.linked && r.m.state() == Mimica::ATIVA && r.sleeps == 0, "pré: ATIVA, link ok");
+        for (int i = 0; i < 900 && !r.sleeps; ++i) r.cycle();   // 18 s sem seq novo
+        r.cycle();   // o cérebro vê asleep() e passa a DORMINDO
+        CHECK(r.sleeps == 1 && r.starts[M_LIE_DOWN] == 1 && r.m.state() == Mimica::DORMINDO && r.lie_t - r.last_person >= SL,
+              "link ok com o mesmo pacote repetido > 15 s: deita e dorme (não conta como presença)");
+    }
+    // --- alvo de braço estável com a pata no ar e ausência acima do limite: NÃO dorme (a regra exige pose em pé)
+    {
+        Rig r(false, SL);
+        r.send_n(net::G_OI, 3);
+        boot_with(r, net::G_OI, 90, 1);
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        r.cycle(); r.idle();
+        CHECK(r.send_n(net::G_BRACO_DIR, 3) == Mimica::RAISE_L_REQUEST, "pré: RAISE_LF");
+        r.idle(); r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_RAISED_L && r.m.target() == net::G_BRACO_DIR, "pré: pata esq no ar, alvo braço dir estável");
+        for (int i = 0; i < 900; ++i) r.cycle();   // 18 s sem pacote novo: idle_ms > 15 s, alvo continua o braço
+        CHECK(r.m.idle_ms() >= SL, "ausência acima do limite");
+        CHECK(r.m.state() == Mimica::ATIVA && r.m.pose() == Mimica::POSE_RAISED_L && r.starts[M_LIE_DOWN] == 0 && r.sleeps == 0 && !r.sp.asleep(),
+              "pata no ar com o alvo ainda no braço: não deita nem dorme");
+    }
+}
+
 int main() {
     link_tests();
     mimica_tests();
     costas_tests();
+    standby_tests();
     if (fails) { std::printf("mimica: %d falhas\n", fails); return 1; }
     std::printf("mimica: 0 falhas\n");
     return 0;

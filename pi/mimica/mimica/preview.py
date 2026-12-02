@@ -13,6 +13,7 @@ LINHAS = [(OMBRO_E, OMBRO_D), (OMBRO_E, COTOVELO_E), (COTOVELO_E, PULSO_E),
           (NARIZ, OMBRO_E), (NARIZ, OMBRO_D)]
 PONTOS_DESENHO = [NARIZ, OMBRO_E, OMBRO_D, COTOVELO_E, COTOVELO_D, PULSO_E, PULSO_D, QUADRIL_E, QUADRIL_D]
 VIS_DESENHO = 0.3
+COR_OUTROS = (150, 150, 150)   # BGR; pessoas que não estão sendo seguidas
 
 _PAGINA = (b"<!doctype html><html><head><meta charset='utf-8'><title>aracno mimica</title></head>"
            b"<body style='margin:0;background:#000'>"
@@ -20,19 +21,31 @@ _PAGINA = (b"<!doctype html><html><head><meta charset='utf-8'><title>aracno mimi
            b"</body></html>")
 
 
-def annotate(frame_bgr, lm, texto):
-    """Desenha esqueleto (se lm) e a linha de texto no quadro, no lugar."""
+def _esqueleto(frame_bgr, lm, cor_linha, cor_ponto):
     import cv2
     h, w = frame_bgr.shape[:2]
+
+    def pt(i):
+        return int(lm[i, 0] * w), int(lm[i, 1] * h)
+    for a, b in LINHAS:
+        if lm[a, 2] >= VIS_DESENHO and lm[b, 2] >= VIS_DESENHO:
+            cv2.line(frame_bgr, pt(a), pt(b), cor_linha, 2)
+    for i in PONTOS_DESENHO:
+        if lm[i, 2] >= VIS_DESENHO:
+            cv2.circle(frame_bgr, pt(i), 4, cor_ponto, -1)
+
+
+def annotate(frame_bgr, lm, texto, outros=()):
+    """Desenha os esqueletos e a linha de texto no quadro, no lugar.
+
+    lm = pessoa seguida (verde); outros = demais pessoas detectadas (cinza).
+    """
+    import cv2
+    h, w = frame_bgr.shape[:2]
+    for o in outros:
+        _esqueleto(frame_bgr, o, COR_OUTROS, COR_OUTROS)
     if lm is not None:
-        def pt(i):
-            return int(lm[i, 0] * w), int(lm[i, 1] * h)
-        for a, b in LINHAS:
-            if lm[a, 2] >= VIS_DESENHO and lm[b, 2] >= VIS_DESENHO:
-                cv2.line(frame_bgr, pt(a), pt(b), (0, 255, 0), 2)
-        for i in PONTOS_DESENHO:
-            if lm[i, 2] >= VIS_DESENHO:
-                cv2.circle(frame_bgr, pt(i), 4, (0, 0, 255), -1)
+        _esqueleto(frame_bgr, lm, (0, 255, 0), (0, 0, 255))
     cv2.rectangle(frame_bgr, (0, 0), (w, 26), (0, 0, 0), -1)
     cv2.putText(frame_bgr, texto, (6, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
     return frame_bgr

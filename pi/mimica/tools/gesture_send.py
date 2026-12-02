@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Envia gestos AJG1 à DE0 (S13) sem câmera, para o lab; mostra os status AJS1 recebidos.
 
-Uso: gesture_send.py --de0 10.0.0.2 [--port 5600] braco_dir:3 oi:2 neutro:2 ...
+Uso: gesture_send.py --de0 10.0.0.2 [--port 5600] braco_dir:3 oi:2 neutro:2 sem_pessoa:20 ...
 Cada argumento é gesto:segundos (gesto = neutro | braco_esq | braco_dir | oi), enviado a 10 Hz com conf 90 e
-flags 1 (pessoa vista). `seq` começa em 1. Só stdlib; roda no Pi ou no PC.
+flags 1 (pessoa vista); `sem_pessoa:N` envia N s de pacotes sem pessoa (flags 0, gesto 0, conf 0: o Pi não vê ninguém;
+serve para o standby da aranha, que deita depois de --dorme-s sem pessoa). `seq` começa em 1. Só stdlib; roda no Pi ou no PC.
 
 Protocolo (12 B, little-endian):
   AJG1: b"AJG1" + <IBBBB (seq, gesto, conf, flags, reservado=0)
   AJS1: b"AJS1" + <IBBBB (seq ecoado, pose, motion, linked, 0), recebido na porta 5601
+       pose: 0 em pé, 1 pata esq no ar, 2 pata dir no ar, 3 dormindo, 4 acordando, 5 deitando
 O instante do último pacote enviado é impresso ao sair, inclusive por Ctrl-C (compare com o `now_ms` do log da placa).
 """
 import argparse
@@ -18,11 +20,12 @@ import sys
 import time
 
 GESTURES = ["neutro", "braco_esq", "braco_dir", "oi"]   # índice = código de rede
-POSES = ["em_pe", "pata_esq_no_ar", "pata_dir_no_ar"]
+NO_PERSON = "sem_pessoa"   # não é um gesto: pacote sem pessoa (flags 0, gesto 0, conf 0)
+POSES = ["em_pe", "pata_esq_no_ar", "pata_dir_no_ar", "dormindo", "acordando", "deitando"]
 # Ordem de motor::Motion em firmware/src/motor/spider.h
 MOTIONS = ["M_NONE", "M_STAND", "M_FORWARD", "M_BACKWARD", "M_ROTATE_L", "M_ROTATE_R", "M_TILT_F", "M_TILT_B",
            "M_TILT_L", "M_TILT_R", "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE",
-           "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF"]
+           "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF", "M_LIE_DOWN"]
 STATUS_PORT = 5601
 PERIOD = 0.1   # 10 Hz
 
@@ -35,8 +38,8 @@ def parse_plan(items):
     plan = []
     for it in items:
         name, sep, secs = it.partition(":")
-        if name not in GESTURES or not sep:
-            raise SystemExit("argumento inválido '%s': use gesto:segundos (gestos: %s)" % (it, ", ".join(GESTURES)))
+        if (name not in GESTURES and name != NO_PERSON) or not sep:
+            raise SystemExit("argumento inválido '%s': use gesto:segundos (gestos: %s, %s)" % (it, ", ".join(GESTURES), NO_PERSON))
         try:
             s = float(secs)
         except ValueError:
@@ -86,14 +89,14 @@ def main():
     last_sent = None
     try:
         for name, secs in plan:
-            code = GESTURES.index(name)
+            code, conf, flags = (0, 0, 0) if name == NO_PERSON else (GESTURES.index(name), 90, 1)
             print("%s gesto=%s por %.1f s" % (stamp(time.time()), name, secs))
             sys.stdout.flush()
             t_end = time.monotonic() + secs
             nxt = time.monotonic()
             while time.monotonic() < t_end:
                 seq += 1
-                tx.sendto(b"AJG1" + struct.pack("<IBBBB", seq, code, 90, 1, 0), (args.de0, args.port))
+                tx.sendto(b"AJG1" + struct.pack("<IBBBB", seq, code, conf, flags, 0), (args.de0, args.port))
                 last_sent = time.time()
                 nxt += PERIOD
                 while True:

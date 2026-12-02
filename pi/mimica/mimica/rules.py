@@ -11,8 +11,17 @@ CONF_REGRA = 90
 CONF_NEUTRO = 60
 VIS_MIN = 0.5
 ALTURA_BRACO = 0.20   # pulso acima do ombro por mais de 0.20*s
-AMPLITUDE_OI = 0.30   # pico-a-pico do x do pulso, em múltiplos de s
-TROCAS_OI = 2
+AMPLITUDE_OI = 0.35   # "oi": pico-a-pico do x do pulso na janela, em múltiplos de s, no mínimo
+TROCAS_OI = 3         # "oi": trocas de sinal da velocidade x do pulso, no mínimo
+PARADO_BRACO = 0.20   # braço levantado: pico-a-pico do x do pulso na janela abaixo de 0.20*s
+
+
+def _pp_x_pulso(window_lm, pulso):
+    """Pico-a-pico e trocas de sinal do x do pulso na janela, com origem no meio dos ombros
+    (andar de lado não conta como mexer a mão)."""
+    xs = np.array([w[pulso, 0] - (w[OMBRO_E, 0] + w[OMBRO_D, 0]) / 2.0 for w in window_lm],
+                  dtype=np.float64)
+    return float(xs.max() - xs.min()), sign_changes(xs)
 
 
 def classify_rules(window_lm):
@@ -29,15 +38,18 @@ def classify_rules(window_lm):
     if not visiveis:
         return NEUTRO, CONF_NEUTRO
 
-    # "oi": no pulso mais alto, mão acima do cotovelo e vai-e-vem em x (prioridade sobre braço)
+    # "oi": no pulso mais alto, mão acima do cotovelo e vai-e-vem largo em x (prioridade sobre braço)
     pulso, _, cotovelo, _ = min(visiveis, key=lambda l: lm[l[0], 1])
     if lm[pulso, 1] < lm[cotovelo, 1]:
-        xs = np.array([w[pulso, 0] for w in window_lm], dtype=np.float64)
-        if sign_changes(xs) >= TROCAS_OI and (xs.max() - xs.min()) >= AMPLITUDE_OI * s:
+        pp, trocas = _pp_x_pulso(window_lm, pulso)
+        if trocas >= TROCAS_OI and pp >= AMPLITUDE_OI * s:
             return OI, CONF_REGRA
 
-    # braço levantado: pulso acima do ombro; se ambos, o de pulso mais alto
-    levantados = [l for l in visiveis if lm[l[0], 1] < lm[l[1], 1] - ALTURA_BRACO * s]
+    # braço levantado: pulso acima do ombro e mão parada (pp < 0.20*s); se ambos, o de pulso mais alto.
+    # Mão que mexe mais que isso mas não chega a "oi" (aceno fraco) fica neutro.
+    levantados = [l for l in visiveis
+                  if lm[l[0], 1] < lm[l[1], 1] - ALTURA_BRACO * s
+                  and _pp_x_pulso(window_lm, l[0])[0] < PARADO_BRACO * s]
     if levantados:
         return min(levantados, key=lambda l: lm[l[0], 1])[3], CONF_REGRA
 

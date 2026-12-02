@@ -1,0 +1,74 @@
+{
+  "_leia_me": "Geometria e massas da aranha para tools/equilibrio.py. TODOS os números marcados \"_inferencia\": true são PLACEHOLDER (chute calibrado só com as 4 alturas medidas): as margens de equilíbrio só valem depois que o Luiz medir e trocar cada um (lista numerada em `equilibrio.py --medidas`). Cada valor é {\"valor\": ..., \"_inferencia\": true|false, \"_comentario\": ...}; chaves iniciadas por _ são ignoradas pelo programa.",
+  "unidades": "mm, g, graus. Referencial do corpo: x para a FRENTE, y para a ESQUERDA, z para CIMA. Origem = centro da face de CIMA do acrílico (100 x 70 mm). Pernas RF,RM,RB (y<0, direita) e LF,LM,LB (y>0, esquerda).",
+
+  "medido": {
+    "_comentario": "Medidas reais do Luiz (régua), feitas em 2026-12-02. Calibram os ângulos verticais (ver `equilibrio.py --verifica`).",
+    "em_pe": {
+      "_comentario": "Pose em pé: joelho 45, tornozelo 45 (Reset da Terasic).",
+      "acrilico_mm": {"valor": 180, "_inferencia": false, "_comentario": "altura da face de cima do acrílico até o chão"},
+      "joelho_mm": {"valor": 155, "_inferencia": false, "_comentario": "altura do ponto chamado 'joelho' até o chão. [INFERÊNCIA] que esse ponto é o eixo do servo do TORNOZELO (fim do fêmur), porque o eixo do servo do joelho não se mexe em relação ao corpo e a altura medida mudou entre as duas poses"}
+    },
+    "deitada": {
+      "_comentario": "Pose deitada (M_LIE): joelho 90, tornozelo 45.",
+      "acrilico_mm": {"valor": 145, "_inferencia": false, "_comentario": "altura da face de cima do acrílico até o chão"},
+      "joelho_mm": {"valor": 140, "_inferencia": false, "_comentario": "mesmo ponto 'joelho' da pose em pé"}
+    }
+  },
+
+  "corpo": {
+    "acrilico_mm": {"valor": [100, 70], "_inferencia": false, "_comentario": "comprimento (x) e largura (y) do acrílico, medidos"},
+    "barriga_abaixo_acrilico_mm": {"valor": 145, "_inferencia": true, "_comentario": "[INFERÊNCIA] deitada = barriga no chão, então a altura do acrílico deitada (145) é a espessura do corpo abaixo da face de cima do acrílico. Em pé sobra folga de 35 mm entre a barriga e o chão"},
+    "massa_g": {"valor": 1200, "_inferencia": true, "_comentario": "[INFERÊNCIA] DE0-Nano-SoC + Servo Motor Card + bateria + acrílico, SEM os servos/elos das patas (ver massa_elos_g). Pesar"},
+    "com_mm": {"valor": [0, 0, -70], "_inferencia": true, "_comentario": "[INFERÊNCIA] centro de massa do corpo (x,y,z): no centro do acrílico e na metade da altura da barriga. Medir equilibrando o corpo (sem patas) em um fio/régua"}
+  },
+
+  "cargas": {
+    "_comentario": "Cargas a bordo, em cima do acrílico (z>0). Posição = centro de massa de cada uma.",
+    "powerbank": {
+      "massa_g": {"valor": 356, "_inferencia": false, "_comentario": "medido"},
+      "pos_mm": {"valor": [-10, 0, 14], "_inferencia": true, "_comentario": "[INFERÊNCIA] deitado sobre o acrílico, um pouco atrás do centro; z = meia espessura (~28 mm). Ajustável por --powerbank-x / --powerbank-y"}
+    },
+    "pi": {
+      "massa_g": {"valor": 46, "_inferencia": false, "_comentario": "medido"},
+      "pos_mm": {"valor": [10, 0, 38], "_inferencia": true, "_comentario": "[INFERÊNCIA] em cima do power bank"}
+    },
+    "r200": {
+      "massa_g": {"valor": 130, "_inferencia": true, "_comentario": "[INFERÊNCIA] R200 + suporte, ~130 g"},
+      "pos_mm": {"valor": [50, 0, 40], "_inferencia": true, "_comentario": "[INFERÊNCIA] na borda da frente do acrílico (x = +50), 40 mm acima dele"}
+    }
+  },
+
+  "quadris": {
+    "_comentario": "Posição (x,y) do eixo vertical de cada servo do quadril, no plano do acrílico (z=0), e ângulo de montagem. Montagem: ângulo, em graus, somado ao do servo; 0 = com o servo em 0° a perna sai perpendicular ao corpo (lateral). [INFERÊNCIA] Sinal do servo: negativo = para a frente, positivo = para trás (HIP_F = -20, HIP_B = +20); o mesmo valor nos dois lados (servos 0-8 espelhados no PWM).",
+    "RF": {"pos_mm": {"valor": [35, -40], "_inferencia": true, "_comentario": "[INFERÊNCIA] medir do centro do acrílico ao eixo do servo"}, "montagem_deg": {"valor": 0, "_inferencia": true, "_comentario": "[INFERÊNCIA] 0° do servo = perpendicular ao corpo"}},
+    "RM": {"pos_mm": {"valor": [0, -40], "_inferencia": true}, "montagem_deg": {"valor": 0, "_inferencia": true}},
+    "RB": {"pos_mm": {"valor": [-35, -40], "_inferencia": true}, "montagem_deg": {"valor": 0, "_inferencia": true}},
+    "LF": {"pos_mm": {"valor": [35, 40], "_inferencia": true}, "montagem_deg": {"valor": 0, "_inferencia": true}},
+    "LM": {"pos_mm": {"valor": [0, 40], "_inferencia": true}, "montagem_deg": {"valor": 0, "_inferencia": true}},
+    "LB": {"pos_mm": {"valor": [-35, 40], "_inferencia": true}, "montagem_deg": {"valor": 0, "_inferencia": true}}
+  },
+
+  "elos": {
+    "_comentario": "Perna no plano vertical que passa pelo eixo do quadril. Mesmos valores nas 6 patas. Ângulo de cada elo = graus a partir da horizontal para fora, positivo = apontando para BAIXO. Convenção (calibrada com as 4 alturas medidas): joelho +1° = fêmur sobe 1°; tornozelo +1° = tíbia desce 1° em relação ao fêmur. Logo foot(a) (joelho = tornozelo = a) mantém a tíbia na mesma direção e sobe o pé pelo arco do fêmur (corpo desce), e 'tornozelo 45 - 90 = -45' ergue o pé.",
+    "coxa_mm": {"valor": 50, "_inferencia": true, "_comentario": "[INFERÊNCIA] eixo do quadril (vertical) até o eixo do servo do joelho, na horizontal"},
+    "coxa_abaixo_mm": {"valor": 0, "_inferencia": true, "_comentario": "[INFERÊNCIA] quanto o eixo do joelho fica ABAIXO do plano do acrílico (negativo = acima)"},
+    "femur_mm": {"valor": 30.76, "_inferencia": true, "_comentario": "joelho -> tornozelo. Valor CALIBRADO pelas alturas medidas (elevação de 20 mm do 'joelho' entre em pé e deitada) com coxa_abaixo = 0; trocar pelo medido e refazer femur_ang_deg"},
+    "femur_ang_deg": {"valor": 54.35, "_inferencia": true, "_comentario": "ângulo do fêmur em pé (joelho 45), calibrado: sen(ang) * femur = 25 mm (o 'joelho' fica 25 mm abaixo do acrílico em pé)"},
+    "tibia_mm": {"valor": 160.61, "_inferencia": true, "_comentario": "tornozelo -> ponta do pé. Calibrado: vertical = 155 mm (180 - 25) e alcance horizontal do pé = 110 mm a partir do eixo do quadril"},
+    "tibia_ang_deg": {"valor": 74.81, "_inferencia": true, "_comentario": "ângulo ABSOLUTO da tíbia em pé (tornozelo 45 com joelho 45), a partir da horizontal para fora, p/ baixo"},
+    "alcance_pe_em_pe_mm": {"valor": 110, "_inferencia": true, "_comentario": "[INFERÊNCIA] distância horizontal, vista de cima, do eixo do quadril da perna do MEIO (servo em 0°) até a ponta do pé, em pé. Só serve para a verificação: o programa recalcula (coxa + fêmur + tíbia) e compara"}
+  },
+
+  "massa_elos_g": {
+    "_comentario": "Massa de cada trecho da perna, concentrada no ponto médio do trecho. O corpo (acima) NÃO inclui estes servos. Se os 1,2 kg do corpo já incluírem as patas, zerar aqui.",
+    "coxa": {"valor": 90, "_inferencia": true, "_comentario": "[INFERÊNCIA] servo do quadril + suporte"},
+    "femur": {"valor": 75, "_inferencia": true, "_comentario": "[INFERÊNCIA] servo do joelho + elo"},
+    "tibia": {"valor": 85, "_inferencia": true, "_comentario": "[INFERÊNCIA] servo do tornozelo + tíbia"}
+  },
+
+  "criterios": {
+    "pe_no_ar_acima_do_plano_mm": {"valor": 5, "_inferencia": true, "_comentario": "pé mais de 5 mm acima do plano ajustado aos pés no chão = no ar"},
+    "margem_alerta_mm": {"valor": 10, "_inferencia": true, "_comentario": "margem abaixo disso é marcada como justa no relatório"}
+  }
+}

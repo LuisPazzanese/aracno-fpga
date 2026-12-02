@@ -52,7 +52,7 @@ quadro por linha com pose detectada; sobrescreve se existir). Traga os CSV para 
 `rsync -a aracno-pi:~/mimica/data/ pi/mimica/data/`.
 
 - `neutro`: em pé, braços soltos, andando um pouco.
-- `braco_esq` / `braco_dir`: braço estendido acima da cabeça, parado e com pequenas variações.
+- `braco_esq` / `braco_dir`: braço estendido acima da cabeça, parado e com pequenas variações (a regra aceita pico a pico < 0,20·s).
 - `oi`: mão acima do cotovelo, acenando de um lado para o outro.
 
 **Enquadramento antes de gravar** (a 1ª s1 foi perdida por isso): câmera na altura e na inclinação da aranha (baixa,
@@ -77,9 +77,22 @@ assim: não use um `mlp.npz` reprovado, rode com `--classifier rules`). Depois `
 ```
 
 Padrão: `mlp` se `model/mlp.npz` existir, senão `rules`. Preview em `http://aracno-pi.local:8080`
-(câmera + esqueleto + `gesto conf% | fps | DE0: pose/motion/linked`). Envia a ≤ 10 Hz para `10.0.0.2:5600`
-(`--de0`, `--port`); suaviza por voto das últimas 5 predições e `conf < 70` vira `neutro`.
-Imprime a cada 5 s `fps=… gesto=… conf=… de0=…`. Ctrl-C (ou SIGTERM) envia 3 pacotes `neutro` e sai.
+(câmera + esqueleto + `gesto conf% | fps | DE0: <pose> <motion>`). Envia a ≤ 10 Hz para `10.0.0.2:5600`
+(`--de0`, `--port`); suaviza por voto das **últimas 3** predições (eram 5: menos latência) e
+`conf < 70` vira `neutro`.
+Imprime a cada 5 s `fps=… gesto=… conf=… de0=…`.
+
+**Pessoa seguida:** o MediaPipe detecta até 3 pessoas por quadro; vale a de maior distância entre ombros (pontos
+11–12, em pixels), isto é, a mais perto. No preview ela tem o esqueleto verde e as demais, cinza.
+
+**Status da DE0** (AJS1): `DE0: <pose> <motion>`, com pose = `em_pe`, `pata_esq_no_ar`, `pata_dir_no_ar`, `dormindo`,
+`acordando` (poses 3–4–5 do standby) ou `deitando`, e motion = nome do `motor::Motion`. Status com mais de 1,5 s
+mostra `DE0: --` (sem link ou sem resposta), não o último valor.
+
+**Regras de gesto** (contingência sem MLP; origem = meio dos ombros, s = distância entre ombros, janela de 10 quadros):
+- `oi`: pulso (o mais alto) acima do cotovelo **e** ≥ 3 trocas de sinal da velocidade em x **e** pico a pico do x ≥ 0,35·s;
+- `braco_*`: pulso acima do ombro (y < ombro − 0,20·s) **e** mão parada (pico a pico do x < 0,20·s);
+- mão que mexe entre 0,20·s e 0,35·s (aceno fraco), ou com menos de 3 trocas, não é nem um nem outro: `neutro`. Ctrl-C (ou SIGTERM) envia 3 pacotes `neutro` e sai.
 Contingência de desempenho: `--width 320 --height 240 --det-every 2`.
 
 ## Suporte da R200 e montagem (S14)

@@ -16,52 +16,100 @@ static int fails = 0;
 #define CHECK(cond, msg) do { if (!(cond)) { std::printf("FALHA linha %d: %s\n", __LINE__, msg); ++fails; } } while (0)
 
 // Simulador de pés para as mímicas: joelho/tornozelo/quadril das 6 patas (índice perna*3 + junta). Uma pata está NO AR se joelho > tornozelo
-// (apoio que subiu: 60 > 45; X erguida: 60 > -45; no chão joelho == tornozelo, qualquer foot, inclusive a inclinação).
-// Devolve máscara de invariantes violados: 1 = pôr o joelho em 60 (subir; exceto foot 60 = tornozelo também a 60) parte de joelho < 60; 2 = ao subir uma pata (que não é a X) as outras 5 têm o mesmo foot;
-// 4 = pousar com foot igual ao das demais (exceto a X pousando na descida, sobre o corpo ainda inclinado); 8 = 2 patas no ar ao mesmo tempo;
-// 16 = quadril só gira com o pé daquela pata fora do chão.
+// (MX que subiu: 60 > 45; X erguida: 60 > -45; no chão joelho == tornozelo, qualquer foot, inclusive a inclinação do lean).
+// X = pata da frente que sobe, MX = do meio do mesmo lado, O = outra da frente, BO = de trás do outro lado (diagonal oposta).
+// Devolve máscara de invariantes violados: 1 = pôr o joelho em 60 (subir; exceto foot 60 = tornozelo também a 60) parte de joelho < 60;
+// 2 = só a MX sobe sem ser a X, com as outras 5 no chão; 4 = pousar no plano: uma pata que não é a X pousa com as outras 5 no chão e no mesmo foot,
+// a X pousa em foot igual ao de O e MX; 8 = 2 patas no ar ao mesmo tempo; 16 = quadril só gira com o pé daquela pata fora do chão (antes e depois do passo);
+// 32 = a X sobe sem o balanço feito (foot de BO > 45); 64 = velocidade do passo: só os passos que mexem APENAS na X, com ela no ar antes e depois,
+// usam 80; qualquer outro (inclusive o de uma pata carregada) usa a do Spider (0).
 static bool leg_air(const int* st, int leg) { return st[leg * 3 + 1] > st[leg * 3 + 2]; }
-static unsigned physics(const Step* sq, int n, int x, bool lower, int* st) {
+static unsigned physics(const Step* sq, int n, int x, int* st) {
+    const int ob = x == 0 ? 3 : 0, mx = x + 1, bo = ob + 2;
     unsigned bad = 0;
     for (int i = 0; i < n; ++i) {
         int before[18], after[18];
         for (int m = 0; m < 18; ++m) before[m] = after[m] = st[m];
-        for (int j = 0; j < sq[i].n; ++j) after[sq[i].a[j].motor] = sq[i].a[j].deg;
+        unsigned moved = 0;   // máscara das pernas cujo valor muda
+        for (int j = 0; j < sq[i].n; ++j) {
+            int mo = sq[i].a[j].motor;
+            if (sq[i].a[j].deg != before[mo]) moved |= 1u << (mo / 3);
+            after[mo] = sq[i].a[j].deg;
+        }
         int nair = 0;
         for (int leg = 0; leg < 6; ++leg) {
             bool ab = leg_air(before, leg), aa = leg_air(after, leg);
             if (aa) ++nair;
             if (!ab && aa) {   // subiu
-                if (leg != x) {
-                    int f = -1;
-                    for (int o = 0; o < 6; ++o) {
-                        if (o == leg) continue;
-                        int kn = before[o * 3 + 1], an = before[o * 3 + 2];
-                        if (leg_air(before, o) || kn != an || (f >= 0 && kn != f)) bad |= 2;
-                        f = kn;
-                    }
+                if (leg == x) { if (before[bo * 3 + 1] <= 45) bad |= 32; }
+                else {
+                    if (leg != mx) bad |= 2;
+                    for (int o = 0; o < 6; ++o) if (o != leg && leg_air(before, o)) bad |= 2;
                 }
             }
             if (ab && !aa) {   // pousou
-                bool exempt = lower && leg == x;
                 int f = after[leg * 3 + 1];
                 if (after[leg * 3 + 2] != f) bad |= 4;
-                for (int o = 0; !exempt && o < 6; ++o)
-                    if (o != leg && (leg_air(after, o) || after[o * 3 + 1] != f || after[o * 3 + 2] != f)) bad |= 4;
+                if (leg == x) { if (after[ob * 3 + 1] != f || after[mx * 3 + 1] != f) bad |= 4; }
+                else
+                    for (int o = 0; o < 6; ++o)
+                        if (o != leg && (leg_air(after, o) || after[o * 3 + 1] != f || after[o * 3 + 2] != f)) bad |= 4;
             }
         }
         for (int j = 0; j < sq[i].n; ++j) {   // pôr um joelho em KNEE_UP (com o tornozelo fora de 60) parte de joelho < KNEE_UP
             int mo = sq[i].a[j].motor;
-            if (mo % 3 == 1 && sq[i].a[j].deg == 60 && after[mo + 1] != 60 && before[mo] >= 60) bad |= 1;
+            if (mo % 3 == 1 && sq[i].a[j].deg == 60 && after[mo + 1] != 60 && before[mo] > 60) bad |= 1;
         }
         if (nair > 1) bad |= 8;
         for (int j = 0; j < sq[i].n; ++j) {
             int mo = sq[i].a[j].motor;
-            if (mo % 3 == 0 && sq[i].a[j].deg != before[mo] && !leg_air(before, mo / 3)) bad |= 16;
+            if (mo % 3 == 0 && sq[i].a[j].deg != before[mo] && !(leg_air(before, mo / 3) && leg_air(after, mo / 3))) bad |= 16;
+        }
+        if (moved) {
+            bool fast = moved == (1u << x) && leg_air(before, x) && leg_air(after, x);
+            if (fast ? sq[i].speed != 80 : sq[i].speed != 0) bad |= 64;
         }
         for (int m = 0; m < 18; ++m) st[m] = after[m];
     }
     return bad;
+}
+// Confere um passo: nº de atribuições, pausa, velocidade e a lista (motor, graus) na ordem.
+static bool step_eq(const Step& s, int pause, int speed, int n, const int (*a)[2]) {
+    if (s.n != n || s.pause_ms != pause || s.speed != speed) return false;
+    for (int j = 0; j < n; ++j) if (s.a[j].motor != a[j][0] || s.a[j].deg != a[j][1]) return false;
+    return true;
+}
+static bool step_same(const Step& a, const Step& b) {
+    if (a.n != b.n || a.pause_ms != b.pause_ms || a.speed != b.speed) return false;
+    for (int j = 0; j < a.n; ++j) if (a.a[j].motor != b.a[j].motor || a.a[j].deg != b.a[j].deg) return false;
+    return true;
+}
+static void stand_pose(int* deg) {
+    static const int HIP0[6] = {-20, 0, 20, -20, 0, 20};
+    for (int m = 0; m < 18; ++m) deg[m] = m % 3 == 0 ? HIP0[m / 3] : 45;
+}
+static bool is_stand_pose(const int* deg) {
+    int ref[18];
+    stand_pose(ref);
+    for (int m = 0; m < 18; ++m) if (deg[m] != ref[m]) return false;
+    return true;
+}
+// Estimativa do movimento: por passo, a maior rampa das juntas (ramp_ms do IP, com o divisor do passo) + a pausa; sem a granularidade do laço.
+static uint32_t est_ms(const Step* sq, int n, int speed, int* deg) {
+    uint32_t total = 0;
+    for (int i = 0; i < n; ++i) {
+        uint32_t mx = 0;
+        uint32_t div = PwmBank::divider_for_speed(sq[i].speed ? sq[i].speed : speed);
+        for (int j = 0; j < sq[i].n; ++j) {
+            int m = sq[i].a[j].motor;
+            uint32_t r = PwmBank::ramp_ms(PwmBank::angle_to_high_dur(static_cast<float>(deg[m]), m < 9),
+                                          PwmBank::angle_to_high_dur(static_cast<float>(sq[i].a[j].deg), m < 9), div);
+            if (r > mx) mx = r;
+            deg[m] = sq[i].a[j].deg;
+        }
+        total += mx + sq[i].pause_ms;
+    }
+    return total;
 }
 
 int main() {
@@ -334,148 +382,126 @@ int main() {
         sk.abort_now();
         for (int c = 0; c < 18; ++c) CHECK(dr.reg[c][3] == 1 && dp.aborted(c), "abort_now solta todos");
     }
-    // --- Mímica: transferência de peso (shift_weight), erguer, 3 balanços, descida gentil. Motor = perna*3 + junta (RF=0 … LB=5; hip=0, knee=1, ankle=2).
+    // --- Mímica rápida: prep (só a MX), "balanço" (lean, 6 patas no chão), erguer, 3 balanços do quadril e descida em 6 passos. Motor = perna*3 + junta (RF=0 … LB=5; hip=0, knee=1, ankle=2).
     {
         static const int HIP0[6] = {-20, 0, 20, -20, 0, 20};
-        static const int BACK_H[4] = {0, 55, 60, 65}, BACK_F[4] = {0, 65, 75, 85};   // BX, BO: KNEE_DOWN + (DANCE + d)/2 e KNEE_DOWN + DANCE + d
-        static const int MID_H[4] = {0, 45, 47, 50},  MID_F[4] = {0, 45, 50, 55};    // MX, MO, O: KNEE_DOWN + d/4 e KNEE_DOWN + d/2
-        static const int HIP_O[4] = {0, -20, -25, -30};                               // O: HIP_F - d/2
-        const int xs[2] = {0, 3};                                                     // RF, LF
+        static const int LEAN_D[4] = {0, 8, 12, 16};   // apoio 1..3
+        const int xs[2] = {0, 3};                      // RF, LF
         Step st[Spider::MAX_STEPS], wv[Spider::MAX_STEPS], lw[Spider::MAX_STEPS], tmp[Spider::MAX_STEPS];
         unsigned bad_all = 0;
 
         for (int xi = 0; xi < 2; ++xi) {
             const int x = xs[xi], ob = x == 0 ? 3 : 0;
+            const int mx = x + 1, bx = x + 2, o = ob, mo = ob + 1, bo = ob + 2;
             Motion raise = x == 0 ? M_RAISE_RF : M_RAISE_LF;
             Motion wave = x == 0 ? M_WAVE : M_WAVE_LF;
             Motion lower = x == 0 ? M_LOWER_RF : M_LOWER_LF;
-            const int legs[5] = {x + 2, ob + 2, x + 1, ob + 1, ob};   // BX, BO, MX, MO, O
             for (int lvl = 1; lvl <= 3; ++lvl) {
+                const int d = LEAN_D[lvl];
                 int nr = Spider::build(raise, st, lvl);
-                CHECK(nr == 20, "RAISE: 1 re-nivela + 5 patas × 3 passos + 2 de inclinação + 2 de erguer = 20");
-                bool ok = nr == 20;
-                const Step& rl0 = st[0];
-                ok = ok && rl0.n == 10 && rl0.pause_ms == 150;
-                for (int k = 0; ok && k < 5; ++k)
-                    if (rl0.a[2 * k].motor != legs[k] * 3 + 2 || rl0.a[2 * k].deg != 45 || rl0.a[2 * k + 1].motor != legs[k] * 3 + 1 || rl0.a[2 * k + 1].deg != 45) ok = false;
-                for (int k = 0; ok && k < 5; ++k) {
-                    int leg = legs[k];
-                    int hip = k < 2 ? 0 : k < 4 ? 20 : HIP_O[lvl];
-                    const Step& u = st[1 + 3 * k];
-                    const Step& h = st[2 + 3 * k];
-                    const Step& dn = st[3 + 3 * k];
-                    if (u.n != 1 || u.pause_ms != 150 || u.a[0].motor != leg * 3 + 1 || u.a[0].deg != 60) ok = false;
-                    if (h.n != 1 || h.pause_ms != 150 || h.a[0].motor != leg * 3 || h.a[0].deg != hip) ok = false;
-                    if (dn.n != 2 || dn.pause_ms != 150 || dn.a[0].motor != leg * 3 + 2 || dn.a[0].deg != 45 ||
-                        dn.a[1].motor != leg * 3 + 1 || dn.a[1].deg != 45) ok = false;
-                }
-                CHECK(ok, "shift_weight: re-nivela (foot 45 nas 5 de apoio) e depois uma pata por vez (BX, BO, MX, MO, O): joelho 60, quadril no alvo, pouso em joelho/tornozelo 45; 150 ms cada");
-                bool tilt_ok = nr == 20;
-                for (int t = 0; tilt_ok && t < 2; ++t) {   // passo 15 = metade, 16 = total; 10 atribuições (tornozelo e joelho de BX, BO, MX, MO, O)
-                    const Step& q = st[16 + t];
-                    if (q.n != 10 || q.pause_ms != 150) { tilt_ok = false; break; }
-                    for (int k = 0; k < 5; ++k) {
-                        int f = k < 2 ? (t == 0 ? BACK_H[lvl] : BACK_F[lvl]) : (t == 0 ? MID_H[lvl] : MID_F[lvl]);
-                        if (q.a[2 * k].motor != legs[k] * 3 + 2 || q.a[2 * k].deg != f || q.a[2 * k + 1].motor != legs[k] * 3 + 1 || q.a[2 * k + 1].deg != f) tilt_ok = false;
-                    }
-                }
-                CHECK(tilt_ok, "shift_weight: 2 passos de inclinação (metade e total, passos 16-17) com as 6 no chão, 150 ms, sem mexer quadril");
-                CHECK(nr == 20 && st[18].n == 1 && st[18].pause_ms == 200 && st[18].a[0].motor == x * 3 + 1 && st[18].a[0].deg == 60 &&
-                      st[19].n == 1 && st[19].pause_ms == 200 && st[19].a[0].motor == x * 3 + 2 && st[19].a[0].deg == -45,
-                      "raise_front: joelho 60 e tornozelo -45 da pata X, 200 ms cada");
-                bool only_support = true;
-                for (int i = 0; i < 18; ++i)
-                    for (int j = 0; j < st[i].n; ++j) {
-                        int leg = st[i].a[j].motor / 3;
-                        if (leg == x || (i >= 1 && i < 16 && leg != legs[(i - 1) / 3])) only_support = false;
-                    }
-                CHECK(only_support, "shift_weight: os passos 1-15 mexem só na pata do passo; a X não se mexe antes de erguer");
+                CHECK(nr == 6, "RAISE: prep (3) + lean (1) + erguer (2) = 6 passos");
+                const int r0[][2] = {{mx * 3 + 1, 60}};
+                const int r1[][2] = {{mx * 3, -20}};
+                const int r2[][2] = {{mx * 3 + 2, 45}, {mx * 3 + 1, 45}};
+                const int r3[][2] = {{bo * 3 + 2, 45 + d}, {bo * 3 + 1, 45 + d}, {mo * 3 + 2, 45 + d / 2}, {mo * 3 + 1, 45 + d / 2},
+                                     {bx * 3 + 2, 45 + d / 2}, {bx * 3 + 1, 45 + d / 2}};
+                const int r4[][2] = {{x * 3 + 1, 60}};
+                const int r5[][2] = {{x * 3 + 2, -45}};
+                CHECK(nr == 6 && step_eq(st[0], 80, 0, 1, r0) && step_eq(st[1], 0, 0, 1, r1) && step_eq(st[2], 80, 0, 2, r2),
+                      "prep(X): só a MX: joelho 60 (80 ms); quadril HIP_F (-20, 0 ms); tornozelo 45 + joelho 45 (80 ms); velocidade do Spider");
+                CHECK(nr == 6 && step_eq(st[3], 100, 0, 6, r3),
+                      "lean: 1 passo (100 ms): foot de BO = 45+d, de MO e BX = 45+d/2; O, MX e X ficam em 45; velocidade do Spider");
+                CHECK(nr == 6 && step_eq(st[4], 100, 0, 1, r4) && step_eq(st[5], 100, 80, 1, r5),
+                      "raise: joelho de X a 60 (100 ms) e tornozelo a -45 (100 ms, velocidade de passo 80)");
+                bool no_hip = nr == 6;
+                for (int j = 0; no_hip && j < st[3].n; ++j) if (st[3].a[j].motor % 3 == 0) no_hip = false;
+                for (int j = 0; no_hip && j < st[3].n; ++j) { int leg = st[3].a[j].motor / 3; if (leg == o || leg == mx || leg == x) no_hip = false; }
+                CHECK(no_hip, "lean: nenhum quadril e nenhuma das patas O, MX, X se mexe");
 
-                // WAVE = shift_weight + raise_front + 3 balanços de quadril de X: HIP_F+20 (0°) e HIP_F (-20), 20° de amplitude
+                // WAVE = RAISE + 3 balanços do quadril de X: HIP_F+20 (0°) e HIP_F-20 (-40°), passos rápidos
                 int nw = Spider::build(wave, wv, lvl);
-                CHECK(nw == 26, "WAVE: 20 (como RAISE) + 6 balanços");
-                bool same = nw == 26;
-                for (int i = 0; same && i < 20; ++i) {
-                    if (wv[i].n != st[i].n || wv[i].pause_ms != st[i].pause_ms) { same = false; break; }
-                    for (int j = 0; j < st[i].n; ++j) if (wv[i].a[j].motor != st[i].a[j].motor || wv[i].a[j].deg != st[i].a[j].deg) same = false;
-                }
-                CHECK(same, "WAVE: os 20 primeiros passos = RAISE");
-                bool sw = nw == 26;
+                CHECK(nw == 12, "WAVE: 6 (como RAISE) + 6 balanços = 12 passos");
+                bool same = nw == 12;
+                for (int i = 0; same && i < 6; ++i) if (!step_same(wv[i], st[i])) same = false;
+                CHECK(same, "WAVE: os 6 primeiros passos = RAISE");
+                bool sw = nw == 12;
                 for (int k = 0; sw && k < 6; ++k) {
-                    const Step& q = wv[20 + k];
-                    if (q.n != 1 || q.pause_ms != 0 || q.a[0].motor != x * 3 || q.a[0].deg != (k % 2 == 0 ? 0 : -20)) sw = false;
+                    const int hs[][2] = {{x * 3, k % 2 == 0 ? 0 : -40}};
+                    if (!step_eq(wv[6 + k], 0, 80, 1, hs)) sw = false;
                 }
-                CHECK(sw, "WAVE: 3 balanços do quadril de X, 0° e -20°, um por passo, begin(0)");
+                CHECK(sw, "WAVE: 3 balanços do quadril de X, 0° e -40° (HIP_F±20), um por passo, begin(0), velocidade de passo 80");
 
-                // LOWER (18 passos): quadril de X (200); tornozelo e joelho de X (200); re-nivela as 5 (150); depois O, MO, MX, BO, BX: joelho 60, quadril base, joelho/tornozelo 45 (150)
+                // LOWER (6 passos): X no ar volta (quadril base + tornozelo 45, rápido); X pousa em 45; unlean; MX volta
                 int nl = Spider::build(lower, lw, lvl);
-                CHECK(nl == 18, "LOWER: 2 (X) + 1 (re-nivela) + 5 patas × 3 = 18 passos");
-                const int lorder[5] = {ob, ob + 1, x + 1, ob + 2, x + 2};
-                bool lok = nl == 18 &&
-                           lw[0].n == 1 && lw[0].pause_ms == 200 && lw[0].a[0].motor == x * 3 && lw[0].a[0].deg == HIP0[x] &&
-                           lw[1].n == 2 && lw[1].pause_ms == 200 && lw[1].a[0].motor == x * 3 + 2 && lw[1].a[0].deg == 45 && lw[1].a[1].motor == x * 3 + 1 && lw[1].a[1].deg == 45 &&
-                           lw[2].n == 10 && lw[2].pause_ms == 150;
-                for (int k = 0; lok && k < 5; ++k)   // re-nivela: foot 45 nas 5 de apoio, nenhum quadril
-                    if (lw[2].a[2 * k].motor != lorder[k] * 3 + 2 || lw[2].a[2 * k].deg != 45 || lw[2].a[2 * k + 1].motor != lorder[k] * 3 + 1 || lw[2].a[2 * k + 1].deg != 45) lok = false;
-                for (int k = 0; lok && k < 5; ++k) {
-                    int leg = lorder[k];
-                    const Step& u = lw[3 + 3 * k];
-                    const Step& h = lw[4 + 3 * k];
-                    const Step& dn = lw[5 + 3 * k];
-                    if (u.n != 1 || u.pause_ms != 150 || u.a[0].motor != leg * 3 + 1 || u.a[0].deg != 60) lok = false;
-                    if (h.n != 1 || h.pause_ms != 150 || h.a[0].motor != leg * 3 || h.a[0].deg != HIP0[leg]) lok = false;
-                    if (dn.n != 2 || dn.pause_ms != 150 || dn.a[0].motor != leg * 3 + 2 || dn.a[0].deg != 45 || dn.a[1].motor != leg * 3 + 1 || dn.a[1].deg != 45) lok = false;
-                }
-                CHECK(lok, "LOWER: X desce (quadril; tornozelo+joelho), re-nivela as 5, depois O, MO, MX, BO, BX: joelho 60, quadril base, joelho/tornozelo 45");
+                CHECK(nl == 6, "LOWER: 6 passos");
+                const int l0[][2] = {{x * 3, HIP0[x]}, {x * 3 + 2, 45}};
+                const int l1[][2] = {{x * 3 + 1, 45}};
+                const int l2[][2] = {{bo * 3 + 2, 45}, {bo * 3 + 1, 45}, {mo * 3 + 2, 45}, {mo * 3 + 1, 45}, {bx * 3 + 2, 45}, {bx * 3 + 1, 45}};
+                const int l3[][2] = {{mx * 3 + 1, 60}};
+                const int l4[][2] = {{mx * 3, HIP0[mx]}};
+                const int l5[][2] = {{mx * 3 + 2, 45}, {mx * 3 + 1, 45}};
+                CHECK(nl == 6 && step_eq(lw[0], 100, 80, 2, l0) && step_eq(lw[1], 100, 0, 1, l1) && step_eq(lw[2], 100, 0, 6, l2),
+                      "LOWER: X (quadril base + tornozelo 45, 100 ms, vel. 80); X pousa a 45 (100 ms); unlean BO, MO, BX a 45 (100 ms)");
+                CHECK(nl == 6 && step_eq(lw[3], 80, 0, 1, l3) && step_eq(lw[4], 0, 0, 1, l4) && step_eq(lw[5], 80, 0, 2, l5),
+                      "LOWER: a MX volta: joelho 60 (80 ms), quadril HIP_M (0 ms), pousa em 45 (80 ms)");
 
                 // pose final e invariantes físicos (RAISE/WAVE seguido de LOWER): as 18 juntas voltam a (hip0, 45, 45)
                 for (int pass = 0; pass < 2; ++pass) {
                     int deg[18];
-                    for (int m = 0; m < 18; ++m) deg[m] = m % 3 == 0 ? HIP0[m / 3] : 45;
+                    stand_pose(deg);
                     int n1 = Spider::build(pass ? wave : raise, tmp, lvl);
-                    bad_all |= physics(tmp, n1, x, false, deg);
+                    bad_all |= physics(tmp, n1, x, deg);
+                    CHECK(leg_air(deg, x) && deg[x * 3 + 1] == 60 && deg[x * 3 + 2] == -45, "RAISE/WAVE termina com a X no ar (joelho 60, tornozelo -45)");
                     int n2 = Spider::build(lower, tmp, lvl);
-                    bad_all |= physics(tmp, n2, x, true, deg);
-                    bool fin = true;
-                    for (int m = 0; m < 18; ++m) if (deg[m] != (m % 3 == 0 ? HIP0[m / 3] : 45)) fin = false;
-                    CHECK(fin, "RAISE/WAVE seguido de LOWER devolve as 18 juntas à pose em pé");
+                    bad_all |= physics(tmp, n2, x, deg);
+                    CHECK(is_stand_pose(deg), "RAISE/WAVE seguido de LOWER devolve as 18 juntas à pose em pé");
+                }
+                // cortes: RAISE/WAVE cortado em qualquer passo k e depois o LOWER inteiro (o cérebro baixa uma pata possivelmente no ar)
+                for (int pass = 0; pass < 2; ++pass) {
+                    int nfull = Spider::build(pass ? wave : raise, tmp, lvl);
+                    for (int k = 0; k <= nfull; ++k) {
+                        int deg[18];
+                        stand_pose(deg);
+                        Spider::build(pass ? wave : raise, tmp, lvl);
+                        bad_all |= physics(tmp, k, x, deg);
+                        int n2 = Spider::build(lower, tmp, lvl);
+                        bad_all |= physics(tmp, n2, x, deg);
+                        CHECK(is_stand_pose(deg), "corte do RAISE/WAVE no passo k + LOWER inteiro devolve a pose em pé");
+                    }
+                }
+                // LOWER cortado em qualquer passo k e repetido inteiro (idempotente): termina em pé
+                for (int k = 0; k <= 6; ++k) {
+                    int deg[18];
+                    stand_pose(deg);
+                    Spider::build(raise, tmp, lvl);
+                    bad_all |= physics(tmp, 6, x, deg);
+                    Spider::build(lower, tmp, lvl);
+                    bad_all |= physics(tmp, k, x, deg);
+                    int n3 = Spider::build(lower, tmp, lvl);
+                    bad_all |= physics(tmp, n3, x, deg);
+                    CHECK(is_stand_pose(deg), "LOWER cortado no passo k e repetido termina em pé");
                 }
             }
-            // M_LOWER_* cortado depois da X descer (passos 0-1, corpo ainda inclinado) e novo RAISE: o re-nivelar inicial do shift_weight evita partir de foot 65+d
-            for (int lvl = 1; lvl <= 3; ++lvl) {
-                int deg[18];
-                for (int m = 0; m < 18; ++m) deg[m] = m % 3 == 0 ? HIP0[m / 3] : 45;
-                Spider::build(raise, tmp, lvl);
-                bad_all |= physics(tmp, 18, x, false, deg);    // transferência concluída (X ainda no chão)
-                Spider::build(lower, tmp, lvl);
-                bad_all |= physics(tmp, 2, x, true, deg);      // LOWER cortado após 2 passos
-                int n1 = Spider::build(raise, tmp, lvl);
-                bad_all |= physics(tmp, n1, x, false, deg);    // novo RAISE a partir do corpo inclinado
-            }
-            // os níveis diferem (nível 3 ≠ nível 1)
+            // os níveis diferem: só o passo do lean muda (mesmos passos, ângulos de BO, MO, BX)
             Step a1[Spider::MAX_STEPS], a3[Spider::MAX_STEPS];
             int n1 = Spider::build(raise, a1, 1), n3 = Spider::build(raise, a3, 3);
             bool diff = n1 == n3;
-            bool any = false;
-            for (int i = 0; i < n1; ++i) for (int j = 0; j < a1[i].n; ++j) if (a1[i].a[j].deg != a3[i].a[j].deg) any = true;
-            CHECK(diff && any, "nível 3 move mais que o nível 1 (mesmos passos, ângulos diferentes)");
+            bool others_same = diff;
+            for (int i = 0; i < n1; ++i) if (i != 3 && !step_same(a1[i], a3[i])) others_same = false;
+            CHECK(diff && others_same && !step_same(a1[3], a3[3]), "nível 3 inclina mais que o nível 1: só o passo do lean (passo 3) difere");
         }
         CHECK(!(bad_all & 1), "físico: toda subida de pata parte de joelho < KNEE_UP (não estende a perna ao 'levantar')");
-        CHECK(!(bad_all & 2), "físico: ao tirar uma pata de apoio do chão, as outras 5 têm o mesmo foot (nenhuma pendurada)");
-        CHECK(!(bad_all & 4), "físico: nenhuma pata pousa com foot diferente do das demais");
+        CHECK(!(bad_all & 2), "físico: só a MX sobe antes da X, com as outras 5 no chão");
+        CHECK(!(bad_all & 4), "físico: nenhuma pata pousa fora do plano das demais (X: igual a O e MX)");
         CHECK(!(bad_all & 8), "físico: nunca 2 patas no ar ao mesmo tempo");
-        CHECK(!(bad_all & 16), "físico: o quadril só gira com o pé daquela pata fora do chão");
-        // nível 1 = ângulos da Terasic (ByeBye passos 1-2): quadris de trás HIP_B-20 (RB: motor 6 = 0), meio HIP_M+20 (RM: motor 3 = 20), pés de trás 65 e do meio 45 no total
-        Step t1[Spider::MAX_STEPS];
-        Spider::build(M_RAISE_RF, t1, 1);
-        CHECK(t1[2].a[0].motor == 6 && t1[2].a[0].deg == 0 && t1[17].a[0].motor == 8 && t1[17].a[0].deg == 65 &&
-              t1[8].a[0].motor == 3 && t1[8].a[0].deg == 20 && t1[17].a[4].motor == 5 && t1[17].a[4].deg == 45,
-              "nível 1: ângulos da Terasic (RB quadril 0, pé 65; RM quadril 20, pé 45)");
-        // o padrão (sem argumento) é o nível 2
+        CHECK(!(bad_all & 16), "físico: o quadril só gira com o pé daquela pata fora do chão (nenhum no lean/unlean)");
+        CHECK(!(bad_all & 32), "físico: a X só sobe depois do balanço (lean)");
+        CHECK(!(bad_all & 64), "físico: só os passos que mexem apenas na X já no ar têm velocidade 80; pata carregada nunca");
+        // o padrão (sem argumento) é o nível 2 (lean 12°: BO foot 57)
         Step d2[Spider::MAX_STEPS], e2[Spider::MAX_STEPS];
         Spider::build(M_RAISE_RF, d2);
         Spider::build(M_RAISE_RF, e2, 2);
-        CHECK(d2[17].a[0].deg == 75 && d2[17].a[0].deg == e2[17].a[0].deg, "padrão = nível 2 (pé de trás 75)");
+        CHECK(d2[3].a[0].deg == 57 && step_same(d2[3], e2[3]), "padrão = nível 2 (foot de BO 57)");
         // Spider::set_apoio satura em 1..3 e é o nível que o start() usa
         {
             FakeRegs ar;
@@ -491,9 +517,25 @@ int main() {
             uint32_t ta = 1000;
             CHECK(sa.start(M_RAISE_RF, 1, ta), "start RAISE_RF");
             int g = 0;
-            while (sa.step_index() < 17 && g++ < 2000) { ta += 20; sa.tick(ta); }
-            CHECK(ar.reg[8][1] == PwmBank::angle_to_high_dur(85.f, true) && ar.reg[7][1] == PwmBank::angle_to_high_dur(85.f, true),
-                  "start() usa o nível do set_apoio (nível 3: pé da RB a 85)");
+            while (sa.step_index() < 4 && g++ < 2000) { ta += 20; sa.tick(ta); }
+            CHECK(ar.reg[17][1] == PwmBank::angle_to_high_dur(61.f, false) && ar.reg[16][1] == PwmBank::angle_to_high_dur(61.f, false),
+                  "start() usa o nível do set_apoio (nível 3: pé da LB (BO) a 61)");
+        }
+        // tempos estimados (soma da maior rampa de cada passo + pausas) a --speed 30, apoio 2: janelas largas que pegam uma regressão grosseira
+        {
+            int deg[18];
+            Step es[Spider::MAX_STEPS];
+            stand_pose(deg);
+            int ne = Spider::build(M_RAISE_RF, es, 2);
+            uint32_t t_raise = est_ms(es, ne, 30, deg);
+            ne = Spider::build(M_WAVE, es, 2);
+            stand_pose(deg);
+            uint32_t t_wave = est_ms(es, ne, 30, deg);
+            ne = Spider::build(M_LOWER_RF, es, 2);
+            uint32_t t_lower = est_ms(es, ne, 30, deg);   // a partir do fim do WAVE
+            CHECK(t_raise >= 1500 && t_raise <= 2300, "RAISE a speed 30: ~2 s");
+            CHECK(t_wave >= 3000 && t_wave <= 4000, "WAVE a speed 30: ~3,5 s");
+            CHECK(t_lower >= 1500 && t_lower <= 2300, "LOWER a speed 30: ~2 s");
         }
         // M_SLEEP_POSE (Reset da Terasic) inalterado: (RF,LB), (RM,LM), (RB,LF); joelho 60 + quadril base + tornozelo 45; depois joelho 45
         Step sl[Spider::MAX_STEPS];
@@ -511,14 +553,151 @@ int main() {
         }
         CHECK(rst, "M_SLEEP_POSE = Reset da Terasic, inalterado (6 passos, pares (RF,LB), (RM,LM), (RB,LF))");
     }
+    // --- M_LIE_DOWN: de pé → deitada, o inverso do Standup (joelhos 50..90 de 5 em 5, tornozelo 45, 6 patas por passo, sem pausa nem velocidade própria)
+    {
+        Step ld[Spider::MAX_STEPS], stn[Spider::MAX_STEPS];
+        int nld = Spider::build(M_LIE_DOWN, ld);
+        int nst = Spider::build(M_STAND, stn);
+        CHECK(nld == 9 && nst == 46, "LIE_DOWN: 9 passos (joelhos 50..90)");
+        bool ok = nld == 9 && nst == 46;
+        for (int j = 0; ok && j < 9; ++j) {
+            const Step& q = ld[j];
+            int k = 50 + 5 * j;
+            if (q.n != 12 || q.pause_ms != 0 || q.speed != 0) { ok = false; break; }
+            for (int a = 0; a < 12; ++a)
+                if (q.a[a].motor != (a / 2) * 3 + (a % 2 == 0 ? 1 : 2) || q.a[a].deg != (a % 2 == 0 ? k : 45)) ok = false;
+            if (!step_same(q, stn[18 + 8 - j])) ok = false;   // = o passo do Standup (joelhos 90→45) ao contrário
+        }
+        CHECK(ok, "LIE_DOWN: joelhos 50..90 de 5 em 5 com tornozelo 45 nas 6 patas; cada passo = um passo do Standup ao contrário");
+        int deg[18];
+        stand_pose(deg);
+        for (int j = 0; j < nld; ++j) for (int a = 0; a < ld[j].n; ++a) deg[ld[j].a[a].motor] = ld[j].a[a].deg;
+        float lie[PwmBank::N];
+        Spider::lie_pose(lie);
+        bool at_lie = true;
+        for (int m = 0; m < 18; ++m) if (static_cast<float>(deg[m]) != lie[m]) at_lie = false;
+        CHECK(at_lie, "LIE_DOWN a partir da pose em pé termina na pose deitada (lie_pose = M_LIE)");
+        int ne = nld;
+        stand_pose(deg);
+        uint32_t t_lie = est_ms(ld, ne, 30, deg);
+        CHECK(t_lie <= 1200, "LIE_DOWN a speed 30: cerca de 1 s");
+    }
+    // --- Velocidade por passo: issue_step escreve o divisor do passo (80) ou o do Spider (30) em cada motor do passo, antes do move
+    {
+        static const Motion ms[4] = {M_RAISE_RF, M_WAVE_LF, M_LOWER_LF, M_FORWARD};
+        FakeRegs fr;
+        PwmBank fp;
+        fp.init(&fr);
+        int stand[18];
+        stand_pose(stand);
+        for (int m = 0; m < 18; ++m) fp.move(m, static_cast<float>(stand[m]), 0);
+        fr.settle();
+        Spider fs;
+        fs.attach(&fp);
+        fs.set_speed(30);
+        uint32_t tt = 20000;
+        bool div_ok = true;
+        int fast_steps = 0, slow_steps = 0;
+        uint32_t eta_got = 0, eta_want = 0;
+        for (int mi = 0; mi < 4; ++mi) {
+            Step ref[Spider::MAX_STEPS];
+            Spider::build(ms[mi], ref, 2);
+            CHECK(fs.start(ms[mi], 1, tt), "start do movimento de teste de velocidade");
+            int prev = -1, guard = 0;
+            for (;;) {
+                int k = fs.step_index();
+                if (fs.busy() && k != prev) {
+                    prev = k;
+                    for (int j = 0; j < ref[k].n; ++j) {
+                        uint32_t want = PwmBank::divider_for_speed(ref[k].speed ? ref[k].speed : 30);
+                        if (fr.reg[ref[k].a[j].motor][2] != want) div_ok = false;
+                    }
+                    if (ref[k].speed == 80) ++fast_steps; else ++slow_steps;
+                    if (mi == 0 && k == 5) {   // RAISE_RF passo 5: tornozelo da RF 45 → -45 a speed 80: o eta usa o divisor novo
+                        eta_got = fp.eta_ms(2);
+                        eta_want = tt + PwmBank::ramp_ms(PwmBank::angle_to_high_dur(45.f, true), PwmBank::angle_to_high_dur(-45.f, true), PwmBank::divider_for_speed(80)) + 40u;
+                    }
+                }
+                if (!fs.busy() || guard++ > 4000) break;
+                tt += 20; fr.settle(); fs.tick(tt);
+            }
+            CHECK(!fs.busy(), "movimento de teste de velocidade terminou");
+            // (o divisor de cada motor do passo já foi conferido acima; o do Spider volta a valer nos passos normais)
+            if (mi == 2) CHECK(fs.speed() == 30, "velocidade do Spider continua 30 depois dos passos rápidos");
+        }
+        CHECK(div_ok, "issue_step: divisor de cada motor do passo = speed do passo (80) ou do Spider (30)");
+        CHECK(fast_steps == 1 + 7 + 1 && slow_steps > 0 && eta_got == eta_want && eta_got != 0,
+              "passos rápidos: RAISE_RF 1 + WAVE_LF 7 (erguer + 6 balanços) + LOWER_LF 1; eta do tornozelo usa o divisor 80");
+    }
+    // --- Standby: Spider::sleep()
+    {
+        FakeRegs sr;
+        PwmBank spw;
+        spw.init(&sr);
+        Spider ss;
+        ss.attach(&spw);
+        spw.abort_all(false);   // servos ligados
+        uint32_t ts = 5000;
+        CHECK(!ss.asleep(), "começa acordada");
+        CHECK(ss.start(M_TILT_N, 1, ts) && ss.busy(), "em movimento antes de dormir");
+        ss.sleep();
+        CHECK(ss.asleep() && !ss.busy() && !ss.aborted() && !ss.fault(), "sleep(): dormindo, ocioso, sem marcar tombo nem falha");
+        bool off = true;
+        for (int c = 0; c < 18; ++c) if (sr.reg[c][3] != 1 || !spw.aborted(c)) off = false;
+        CHECK(off, "sleep(): ABORT=1 nos 18 servos");
+        static const Motion deny[] = {M_RAISE_RF, M_RAISE_LF, M_WAVE, M_WAVE_LF, M_LOWER_RF, M_LOWER_LF, M_LIE_DOWN, M_LIE, M_FORWARD, M_SLEEP_POSE, M_TILT_N, M_ZERO};
+        bool denied = true;
+        uint32_t w0 = sr.writes;
+        for (unsigned i = 0; i < sizeof deny / sizeof deny[0]; ++i) if (ss.start(deny[i], 1, ts)) denied = false;
+        CHECK(denied && !ss.busy() && sr.writes == w0, "dormindo, start() só aceita M_STAND (nenhum outro movimento, nenhuma escrita)");
+        // sleep() depois de um tombo não limpa aborted(); wake() dormindo limpa o estado mas NÃO religa os servos
+        ss.abort_now();
+        ss.sleep();
+        CHECK(ss.aborted() && ss.asleep(), "sleep() não mexe em aborted()");
+        ss.wake();
+        bool still_off = true;
+        for (int c = 0; c < 18; ++c) if (sr.reg[c][3] != 1) still_off = false;
+        CHECK(!ss.aborted() && !ss.waking() && ss.asleep() && still_off, "wake() dormindo: limpa o tombo, continua dormindo e com os servos soltos");
+        // M_STAND acorda: asleep() limpo no start; o passo k religa exatamente o motor do passo
+        CHECK(ss.start(M_STAND, 1, ts) && !ss.asleep() && ss.busy() && ss.current() == M_STAND, "dormindo, start(M_STAND) acorda");
+        bool rel_ok = true;
+        int prev = -1, guard3 = 0;
+        for (;;) {
+            int k = ss.step_index();
+            if (k != prev) {
+                prev = k;
+                if (k < 18) {
+                    int nrel = 0;
+                    for (int c = 0; c < 18; ++c) if (sr.reg[c][3] == 0) ++nrel;
+                    if (nrel != k + 1) rel_ok = false;
+                }
+            }
+            if (!ss.busy() || guard3++ > 3000) break;
+            ts += 20; sr.settle(); ss.tick(ts);
+        }
+        CHECK(rel_ok && ss.last_completed() == M_STAND, "M_STAND depois de dormir religa um servo por passo (sem soltar nem religar tudo de uma vez)");
+        // sleep() não limpa uma falha
+        for (int k = 0; k < 18; ++k) sr.temp[k] = 1;   // servos "presos"
+        CHECK(ss.start(M_FORWARD, 1, ts), "start FORWARD para provocar falha");
+        for (int i = 0; i < 3; ++i) {
+            uint32_t e = 0; for (int k = 0; k < 18; ++k) if (spw.eta_ms(k) > e) e = spw.eta_ms(k);
+            ts = e + 100; ss.tick(ts);
+        }
+        CHECK(ss.fault(), "falha provocada");
+        ss.sleep();
+        CHECK(ss.fault() && ss.asleep() && !ss.busy(), "sleep() não mexe em fault()");
+    }
     for (Motion m = M_STAND; m < N_MOTIONS; m = static_cast<Motion>(m + 1)) {
         int k = Spider::build(m, seq);
         CHECK(k > 0 && k <= Spider::MAX_STEPS, "toda motion cabe em MAX_STEPS");
-        for (int i = 0; i < k; ++i)
+        bool mimica_mv = m == M_RAISE_RF || m == M_RAISE_LF || m == M_WAVE || m == M_WAVE_LF || m == M_LOWER_RF || m == M_LOWER_LF;
+        for (int i = 0; i < k; ++i) {
+            CHECK(seq[i].speed == 0 || (mimica_mv && seq[i].speed == 80), "velocidade de passo: 0 (a do Spider) ou 80 só nos movimentos rápidos da mímica");
             for (int j = 0; j < seq[i].n; ++j) {
                 CHECK(seq[i].a[j].motor < 18, "motor < 18");
                 CHECK(seq[i].a[j].deg >= -90 && seq[i].a[j].deg <= 90, "ângulo em ±90");
             }
+        }
     }
     int nl = Spider::build(M_LUNGE, seq);
     CHECK(nl == 8, "LUNGE = tilt F + 6 + tilt N");

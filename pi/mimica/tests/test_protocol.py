@@ -36,5 +36,23 @@ class TestProtocol(unittest.TestCase):
             P.unpack_status(ok + b"\x00")
 
 
+class TestStatusTexto(unittest.TestCase):
+    def test_poses_de_standby(self):
+        for pose, nome in ((3, "dormindo"), (4, "acordando"), (5, "deitando")):
+            self.assertEqual(P.status_texto((1, pose, 0, 1), 0.2), nome + " M_NONE")
+
+    def test_pose_e_motion(self):
+        self.assertEqual(P.status_texto((1, 1, 18, 1), 0.0), "pata_esq_no_ar M_WAVE")
+
+    def test_codigo_desconhecido(self):
+        self.assertEqual(P.status_texto((1, 9, 99, 1), 0.0), "?9 ?99")
+
+    def test_status_velho_ou_ausente(self):
+        self.assertEqual(P.status_texto((1, 0, 1, 1), 1.6), "--")
+        self.assertEqual(P.status_texto((1, 0, 1, 1), 1.4), "em_pe M_STAND")
+        self.assertEqual(P.status_texto(None, None), "--")
+        self.assertEqual(P.status_texto((1, 0, 1, 1), None), "--")
+
+
 if __name__ == "__main__":
     unittest.main()
