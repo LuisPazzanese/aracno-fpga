@@ -29,6 +29,9 @@ enum Motion {
     M_RAISE_LF,     // igual a M_RAISE_RF com a pata da frente esquerda
     M_WAVE,         // ByeBye completo (6 passos = 1 ciclo): levantar RF e balançar o quadril 10° ↔ -30°; start(M_WAVE, 3) = ByeBye(3)
     M_LOWER_LF,     // Reset espelhado (CSpider::Reset com os pares trocados de lado) para baixar LF primeiro
+    // --costas (câmera atrás da aranha): ByeBye espelhado, mesmos ângulos com a LF (os servos 0-8 já são espelhados em CMotor::Move,
+    // CMotor.cpp:132-135 / pwm.cpp:16, então o mesmo ângulo nos dois lados = imagem espelhada). Voltar à pose em pé = M_LOWER_LF (LF no ar).
+    M_WAVE_LF,      // igual a M_WAVE com a pata da frente esquerda; start(M_WAVE_LF, 3)
     N_MOTIONS
 };
 

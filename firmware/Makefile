@@ -46,7 +46,7 @@ test: $(TEST_BIN)
 
 ../tests/build/%: ../tests/%.cpp $(HOSTOBJ)
 	@mkdir -p $(dir $@)
-	$(HOSTCXX) $(HOSTFLAGS) $^ -o $@ -lpthread
+	$(HOSTCXX) $(HOSTFLAGS) $< $(HOSTOBJ) -o $@ -lpthread
 
 clean:
 	rm -rf build ../tests/build

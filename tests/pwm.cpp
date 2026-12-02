@@ -180,6 +180,39 @@ int main() {
             CHECK(rw[5].n == 1 && rw[5].a[0].motor == 0 && rw[5].a[0].deg == -30, "WAVE passo 6: RF quadril -30");
         }
     }
+    // M_WAVE_LF = ByeBye espelhado: mesmos 6 passos e graus do M_WAVE, trocando RF(0..2) por LF(9..11) nos passos 3-6.
+    // Os servos 0-8 são espelhados por motor (CMotor::Move / PwmBank::move), os 9-17 não: o mesmo ângulo é a imagem espelhada.
+    {
+        Step rw[Spider::MAX_STEPS], lw[Spider::MAX_STEPS];
+        int nw = Spider::build(M_WAVE, rw);
+        int nl = Spider::build(M_WAVE_LF, lw);
+        CHECK(nw == 6 && nl == 6, "WAVE_LF = 6 passos como o WAVE");
+        if (nw == 6 && nl == 6) {
+            bool prep = true, mirror = true, only_lf = true;
+            for (int i = 0; i < 2; ++i) {   // passos 1-2 (wave_prep): idênticos
+                if (lw[i].n != rw[i].n || lw[i].pause_ms != rw[i].pause_ms) prep = false;
+                for (int j = 0; j < rw[i].n; ++j)
+                    if (lw[i].a[j].motor != rw[i].a[j].motor || lw[i].a[j].deg != rw[i].a[j].deg) prep = false;
+            }
+            for (int i = 2; i < 6; ++i) {   // passos 3-6: RF → LF, mesmo ângulo
+                if (lw[i].n != rw[i].n || lw[i].pause_ms != rw[i].pause_ms) { mirror = false; continue; }
+                for (int j = 0; j < rw[i].n; ++j) {
+                    if (lw[i].a[j].motor != rw[i].a[j].motor + 9 || lw[i].a[j].deg != rw[i].a[j].deg) mirror = false;
+                    if (lw[i].a[j].motor / 3 != 3) only_lf = false;
+                }
+            }
+            CHECK(prep, "WAVE_LF: passos 1-2 (wave_prep) iguais aos do WAVE");
+            CHECK(mirror, "WAVE_LF: passos 3-6 = WAVE com RF → LF (motor + 9, mesmo ângulo)");
+            CHECK(only_lf, "WAVE_LF: passos 3-6 mexem só na LF (motores 9-11)");
+            CHECK(lw[2].a[0].motor == 10 && lw[2].a[0].deg == 60 && lw[3].a[0].motor == 11 && lw[3].a[0].deg == -45, "WAVE_LF passos 3-4: LF joelho 60, tornozelo -45");
+            CHECK(lw[4].n == 1 && lw[4].a[0].motor == 9 && lw[4].a[0].deg == 10, "WAVE_LF passo 5: LF quadril 10");
+            CHECK(lw[5].n == 1 && lw[5].a[0].motor == 9 && lw[5].a[0].deg == -30, "WAVE_LF passo 6: LF quadril -30");
+            // RF não se mexe depois da preparação (nem como apoio): nenhuma atribuição aos motores 0-2
+            bool rf_still = true;
+            for (int i = 0; i < 6; ++i) for (int j = 0; j < lw[i].n; ++j) if (lw[i].a[j].motor < 3) rf_still = false;
+            CHECK(rf_still, "WAVE_LF: a RF não recebe nenhuma atribuição");
+        }
+    }
     // M_LOWER_LF = CSpider::Reset espelhado: pares (LF,RB), (LM,RM), (LB,RF) — LF volta à pose em pé no 1º par,
     // antes de qualquer outra perna ir a KNEE_UP. M_SLEEP_POSE = Reset original (RF,LB), (RM,LM), (RB,LF).
     {

@@ -3,8 +3,9 @@
 // Uso: aracno [--demo stand|walk N|turn N|esticar|deitar | --policy] [--sensors 0xMASK | --no-sensors] [--no-watchdog]
 //             [--speed S] [--log ARQ] [--hz H] [--max-s S]   (--hz aceita 20..200: o watchdog da medula, 100 ms, exige >= 20 Hz; fora da faixa volta a 50)
 //   --policy: levanta (M_STAND) e depois entrega o comando à política aprendida (brain/weights.h).
-//   --mimica [--port N]: levanta e copia os gestos recebidos do Pi por UDP (AJG1, porta 5600; status AJS1 na 5601) (S13).
+//   --mimica [--port N] [--costas]: levanta e copia os gestos recebidos do Pi por UDP (AJG1, porta 5600; status AJS1 na 5601) (S13).
 //             Sem limite de tempo (Ctrl-C sai); só levanta/baixa uma pata da frente e acena, nunca anda. Use --sensors 0x20.
+//             --costas: câmera atrás da aranha (a pessoa a vê de costas): braço dir → pata dir, braço esq → pata esq, oi → M_WAVE_LF (só com --mimica).
 //   --spi-loopback | --face-demo [S]: bancada do display na FPGA (app/bench.h, S08); não tocam nos servos.
 //   --cam-id | --cam-raw | --cam-demo [S] [--phase 0|1]: bancada da câmera OV7670 (app/bench.h, S09); idem.
 //   --medula-id | --medula-test | --medula-wd: bancada do bloco medula na FPGA (app/bench.h, S11); idem.
@@ -63,7 +64,7 @@ motor::Motion motion_for(uint8_t action) {
 // Nomes de motor::Motion na ordem do enum (log da mímica; a ordem é conferida pelo static_assert abaixo).
 const char* const MOTION_NAMES[] = {
     "M_NONE", "M_STAND", "M_FORWARD", "M_BACKWARD", "M_ROTATE_L", "M_ROTATE_R", "M_TILT_F", "M_TILT_B", "M_TILT_L", "M_TILT_R",
-    "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE", "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF"};
+    "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE", "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF"};
 static_assert(sizeof MOTION_NAMES / sizeof MOTION_NAMES[0] == motor::N_MOTIONS, "MOTION_NAMES fora de sincronia com motor::Motion");
 
 struct Hist {   // histograma do período do laço: faixas de 250 us até 50 ms, + estouro
@@ -84,7 +85,7 @@ int main(int argc, char** argv) {
     int cycles = 0, speed = 50, hz = 50, max_s = 0;
     uint8_t sensors_mask = 0x7F;
     bool use_wd = false;   // PENDENTE S03: abrir /dev/watchdog reinicia o SoC (ver docs/00-Inbox/watchdog-dw-wdt-reinicia.md)
-    bool use_policy = false, use_mimica = false, demo_given = false, port_given = false;
+    bool use_policy = false, use_mimica = false, demo_given = false, port_given = false, costas = false;
     int udp_port = 5600;
     const char* log_path = "/home/root/aracno.log";
     for (int i = 1; i < argc; ++i) {
@@ -98,6 +99,7 @@ int main(int argc, char** argv) {
             else if (!std::strcmp(m, "turn")) { mode = app::Demo::TURN; cycles = (i + 1 < argc) ? std::atoi(argv[++i]) : 1; }
         } else if (!std::strcmp(argv[i], "--policy")) { use_policy = true; mode = app::Demo::STAND; }
         else if (!std::strcmp(argv[i], "--mimica")) { use_mimica = true; mode = app::Demo::STAND; }
+        else if (!std::strcmp(argv[i], "--costas")) costas = true;
         else if (!std::strcmp(argv[i], "--port") && i + 1 < argc) {
             udp_port = std::atoi(argv[++i]); port_given = true;
             if (udp_port < 1 || udp_port > 65535) { std::fprintf(stderr, "--port: 1..65535\n"); return 2; }
@@ -136,6 +138,7 @@ int main(int argc, char** argv) {
     }
     if (use_mimica && (demo_given || use_policy)) { std::fprintf(stderr, "--mimica não combina com --demo nem --policy\n"); return 2; }
     if (port_given && !use_mimica) { std::fprintf(stderr, "--port só vale com --mimica\n"); return 2; }
+    if (costas && !use_mimica) { std::fprintf(stderr, "--costas só vale com --mimica\n"); return 2; }
     // S11: o watchdog da medula (100 ms) e chutado a cada periodo do laco; abaixo de 20 Hz dispararia sozinho.
     if (hz < 20 || hz > 200) hz = 50;
     if (mode == app::Demo::STAND && max_s == 0 && !use_mimica) max_s = 30;   // --mimica não tem limite de tempo: Ctrl-C ou --max-s
@@ -154,6 +157,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::printf("mimica: escutando UDP %d (status AJS1 -> porta %u do emissor)\n", udp_port, static_cast<unsigned>(net::GestureLink::STATUS_PORT));
+        if (costas) std::printf("mimica: costas=1\n");
     }
 
     // Sinais antes de tocar em hardware: qualquer saída passa pelo ABORT do fim.
@@ -185,7 +189,7 @@ int main(int argc, char** argv) {
 
     safety::Safety safety;
     app::Demo demo(mode, cycles, static_cast<uint8_t>(speed));
-    app::Mimica mimica(static_cast<uint8_t>(speed));
+    app::Mimica mimica(static_cast<uint8_t>(speed), costas);
     Policy policy;
     if (use_policy) {
         if (!policy.self_test()) { std::fprintf(stderr, "politica: self_test falhou (weights.h x policy_vectors.h)\n"); pwm.abort_all(true); return 1; }
@@ -293,8 +297,8 @@ int main(int argc, char** argv) {
         } else if (want_lie && v.cmd.action == CROUCH) {
             if (!spider.busy() && spider.current() != motor::M_LIE) spider.start(motor::M_LIE, 1, now_ms);
         } else if (want_mimica && v.cmd.action == CROUCH) {
-            // Só com o stepper ocioso (durante um movimento o pedido é ignorado: nunca STOP no meio do M_WAVE).
-            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? motor::M_WAVE : want_lower_l ? motor::M_LOWER_LF : motor::M_SLEEP_POSE;
+            // Só com o stepper ocioso (durante um movimento o pedido é ignorado: nunca STOP no meio do M_WAVE ou do M_WAVE_LF; baixa com M_SLEEP_POSE após M_WAVE ou com M_LOWER_LF após M_WAVE_LF).
+            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? (costas ? motor::M_WAVE_LF : motor::M_WAVE) : want_lower_l ? motor::M_LOWER_LF : motor::M_SLEEP_POSE;
             if (!spider.busy() && spider.start(mm, want_wave ? 3 : 1, now_ms)) std::printf("mimica: start %s t=%u\n", MOTION_NAMES[mm], now_ms);
         } else {
             motor::Motion m = motion_for(v.cmd.action);

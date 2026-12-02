@@ -184,6 +184,15 @@ int Spider::build(Motion m, Step* out) {
         b.begin(); b.set(RF, HIP, HIP_F + 30);
         b.begin(); b.set(RF, HIP, HIP_F - 10);
         break;
+    case M_WAVE_LF:
+        // ByeBye espelhado: mesmos graus do M_WAVE (RF → LF). Convenção de sinal: o Builder escreve o mesmo ângulo nos dois lados
+        // (hip0, gait_cycle, BodyForward em CSpider.cpp:357-360) porque CMotor::Move nega só os motores 0-8 (RF/RM/RB), CMotor.cpp:132-135
+        // (pwm.cpp:58,65 `motor < 9`); logo LF +10 → -30 é a imagem espelhada de RF +10 → -30 (frente e trás simétricos).
+        // [INFERÊNCIA] confirmar no lab que a LF vai à frente e atrás como a RF (não há ByeBye da Terasic com a LF).
+        wave_prep(b); raise_front(b, LF);
+        b.begin(); b.set(LF, HIP, HIP_F + 30);
+        b.begin(); b.set(LF, HIP, HIP_F - 10);
+        break;
     default:
         break;
     }

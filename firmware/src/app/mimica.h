@@ -12,6 +12,9 @@ namespace aracno { namespace app {
 //   braço esquerdo da pessoa → pata da frente DIREITA no ar (M_RAISE_RF)
 //   "oi" (acenar)            → M_WAVE ×3 (ByeBye da Terasic) e volta à pose em pé (M_SLEEP_POSE)
 //   neutro / link perdido / pessoa fora do quadro → pata no chão
+// costas=true (--costas, câmera atrás da aranha): espelho visto de trás, a pessoa vê a aranha de costas:
+//   braço direito → pata da frente DIREITA (M_RAISE_RF; baixa com M_SLEEP_POSE) · braço esquerdo → pata ESQUERDA (M_RAISE_LF; baixa com M_LOWER_LF)
+//   "oi" → M_WAVE_LF ×3 (o main escolhe o Motion; o código é o mesmo WAVE_REQUEST) e baixa com LOWER_L_REQUEST (a LF fica no ar)
 // Só devolve STOP e os códigos especiais abaixo: nunca uma marcha. O main os trata como CROUCH para a segurança
 // e dispara o Motion só com o stepper ocioso. Enquanto o stepper está ocupado devolve o código do movimento em
 // curso (NUNCA STOP: stop_after_cycle() cortaria os 3 ciclos do M_WAVE).
@@ -22,7 +25,7 @@ public:
     // Códigos especiais fora de aracno::Action (0xFC-0xFE são do Demo).
     static const uint8_t RAISE_L_REQUEST = 0xFB;   // M_RAISE_LF ×1
     static const uint8_t RAISE_R_REQUEST = 0xFA;   // M_RAISE_RF ×1
-    static const uint8_t WAVE_REQUEST = 0xF9;      // M_WAVE ×3
+    static const uint8_t WAVE_REQUEST = 0xF9;      // M_WAVE ×3 (M_WAVE_LF com --costas)
     static const uint8_t LOWER_REQUEST = 0xF8;     // M_SLEEP_POSE ×1 (volta à pose em pé; baixa RF primeiro)
     static const uint8_t LOWER_L_REQUEST = 0xF7;   // M_LOWER_LF ×1 (Reset espelhado: baixa LF primeiro; usado com a pata esquerda no ar)
     static const uint8_t STAND_REQUEST = Demo::STAND_REQUEST;   // 0xFE: levantar (M_STAND), igual ao do Demo
@@ -30,8 +33,8 @@ public:
     static const int DEBOUNCE = 3;        // pacotes consecutivos iguais para mudar o alvo
     static const uint8_t MIN_CONF = 60;   // confiança mínima de um gesto ≠ neutro
 
-    explicit Mimica(uint8_t speed)
-        : speed_(speed), stood_(false), stand_seen_(false), target_(net::G_NEUTRO), cand_(net::G_NEUTRO), cand_n_(0), cand_seq_(0),
+    explicit Mimica(uint8_t speed, bool costas = false)
+        : speed_(speed), costas_(costas), stood_(false), stand_seen_(false), target_(net::G_NEUTRO), cand_(net::G_NEUTRO), cand_n_(0), cand_seq_(0),
           wave_armed_(true), wave_pending_lower_(false), pending_left_(false), inflight_(motor::M_NONE), pose_(POSE_STAND) {}
 
     Cmd next(const motor::Spider& sp, const net::GesturePacket& g, bool linked) {
@@ -59,7 +62,10 @@ public:
         if (sp.busy()) {
             motor::Motion cur = sp.current();
             if (cur == motor::M_RAISE_LF || cur == motor::M_RAISE_RF) inflight_ = cur;
-            if (cur == motor::M_WAVE && !wave_pending_lower_) { wave_pending_lower_ = true; wave_armed_ = false; }
+            if ((cur == motor::M_WAVE || cur == motor::M_WAVE_LF) && !wave_pending_lower_) {
+                wave_pending_lower_ = true; wave_armed_ = false;
+                if (cur == motor::M_WAVE_LF) pending_left_ = true;   // a LF fica no ar: o LOWER certo é o espelhado
+            }
             if (cur == motor::M_SLEEP_POSE || cur == motor::M_LOWER_LF) { wave_pending_lower_ = false; pending_left_ = false; }
             c.action = code_for(cur);
             return c;
@@ -71,13 +77,13 @@ public:
         }
 
         // 4. pata pendente no ar (aceno terminado ou cortado): baixa ANTES de qualquer outro pedido, seja qual for o alvo
-        //    (entre o fim do M_WAVE e o fim do M_SLEEP_POSE a pose() derivada já vale STAND com a RF ainda no ar).
+        //    (entre o fim do M_WAVE e o fim do M_SLEEP_POSE, ou do M_WAVE_LF e o fim do M_LOWER_LF, a pose() derivada já vale STAND com a RF (ou a LF, em costas) ainda no ar).
         if (wave_pending_lower_) { c.action = (pending_left_ || pose_ == POSE_RAISED_L) ? LOWER_L_REQUEST : LOWER_REQUEST; return c; }
 
         // 5. espelho
         Pose want = POSE_STAND;
-        if (target_ == net::G_BRACO_DIR) want = POSE_RAISED_L;
-        else if (target_ == net::G_BRACO_ESQ) want = POSE_RAISED_R;
+        if (target_ == net::G_BRACO_DIR) want = costas_ ? POSE_RAISED_R : POSE_RAISED_L;
+        else if (target_ == net::G_BRACO_ESQ) want = costas_ ? POSE_RAISED_L : POSE_RAISED_R;
 
         // 6. levantada na pose errada → baixa primeiro
         if (pose_ != POSE_STAND && want != pose_) { c.action = (pose_ == POSE_RAISED_L) ? LOWER_L_REQUEST : LOWER_REQUEST; return c; }
@@ -100,7 +106,8 @@ private:
         case motor::M_STAND:      return STAND_REQUEST;
         case motor::M_RAISE_LF:   return RAISE_L_REQUEST;
         case motor::M_RAISE_RF:   return RAISE_R_REQUEST;
-        case motor::M_WAVE:       return WAVE_REQUEST;
+        case motor::M_WAVE:
+        case motor::M_WAVE_LF:    return WAVE_REQUEST;
         case motor::M_SLEEP_POSE: return LOWER_REQUEST;
         case motor::M_LOWER_LF:   return LOWER_L_REQUEST;
         default:                  return STOP;
@@ -133,6 +140,7 @@ private:
     }
 
     uint8_t speed_;
+    bool costas_;
     bool stood_, stand_seen_;
     uint8_t target_, cand_;
     int cand_n_;

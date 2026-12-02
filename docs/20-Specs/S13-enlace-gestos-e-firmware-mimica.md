@@ -67,6 +67,14 @@ A DE0 recebe do Pi, por UDP em cabo direto (IPs fixos 10.0.0.1 ↔ 10.0.0.2), o 
 - **RAISE cortado** pela segurança → LOWER do lado certo (`pending_left_`).
 - **Após tombo:** "em pé" só depois de ver um `M_STAND` em curso e concluído; o alvo volta a `G_NEUTRO` e o debounce zera.
 
+### Opção `--costas` (2026-12-02; câmera montada atrás da aranha)
+Com a R200 no suporte da traseira, a pessoa vê a aranha **de costas**, e o espelho de frente fica invertido. `aracno --mimica --costas` (só vale com `--mimica`; senão `return 2`) troca o mapeamento da regra 5 e o lado do aceno; sem `--costas`, nada muda.
+- `G_BRACO_DIR` → `POSE_RAISED_R` (`M_RAISE_RF`, baixa com `M_SLEEP_POSE`); `G_BRACO_ESQ` → `POSE_RAISED_L` (`M_RAISE_LF`, baixa com `M_LOWER_LF`). Visto de trás, a pata levantada fica do mesmo lado do braço da pessoa.
+- `G_OI` → **`M_WAVE_LF`** ×3: o `M_WAVE` com RF→LF nos passos 3–6 (mesmos graus: os servos < 9 são espelhados no PWM, `CMotor.cpp:132-135`, `firmware/src/motor/pwm.cpp`); `wave_prep` idêntico. Depois do aceno, a regra 4 pede `LOWER_L_REQUEST` (`M_LOWER_LF`), não `M_SLEEP_POSE`. Durante o aceno o código devolvido continua `WAVE_REQUEST` (0xF9).
+- `M_WAVE_LF` entra no enum `Motion` imediatamente antes de `N_MOTIONS` (os códigos antigos do AJS1 e do log não mudam); `MOTION_NAMES`, `tools/log2csv.py` e `pi/mimica/tools/gesture_send.py` atualizados.
+- `[INFERÊNCIA]` A Terasic não tem ByeBye da LF; o espelho exato do balanço do quadril (10° → −30°) se confere no lab.
+- Pendente (já existia, vale para `M_WAVE` também; achado da revisão Opus de 2026-12-02): se a segurança cortar o `M_SLEEP_POSE`/`M_LOWER_LF` **depois** de um aceno, `wave_pending_lower_` já foi zerado e o `inflight_` só acompanha os movimentos de levantar → a pata pode ficar no ar até o próximo gesto. Correção proposta: acompanhar também as baixadas em `inflight_` e repetir a baixada se `last_completed()` não for ela.
+
 ### Integração (`firmware/src/app/main.cpp`)
 - Flag `--mimica [--port 5600]` (padrão literal; o endereço do Pi é o peer do último pacote, sem flag de IP); rejeitar `--mimica` junto com `--demo` ou `--policy` (`return 2`); `main.cpp:122` passa a `if (mode == STAND && max_s == 0 && !use_mimica) max_s = 30;` (`--mimica` sem limite de tempo); linha de uso: `--mimica [--port N]: copia gestos recebidos por UDP do Pi (S13); use --sensors 0x20`.
 - Abre `GestureLink` **antes de `bridge.open()`** (falha → `return 1` com `mimica: porta 5600 ocupada/indisponível`, sem tocar no hardware).
@@ -101,6 +109,7 @@ A DE0 recebe do Pi, por UDP em cabo direto (IPs fixos 10.0.0.1 ↔ 10.0.0.2), o 
 - [LAB] **Link perdido com a pata no ar** (`Ctrl-C` no sender durante o último `braco_dir`): a placa imprime `mimica: link perdido` e `mimica: start M_LOWER_LF` (pata esquerda no ar; com a direita seria `M_SLEEP_POSE`) com `now_ms` **≤ 1,1 s** após o último pacote enviado, e a pata chega ao chão em **≤ 3 s** (a `--speed 30`, o `reset_pose` leva ~1,1 s).
 - [LAB] Rodar o sender de novo (seq volta a 1) → a aranha obedece sem reiniciar o firmware.
 - [LAB] Tempo de reação medido com o status AJS1: gesto estável → `start` do movimento (registrar).
+- [LAB] `--costas`: `braco_dir` → pata da frente **direita**; `braco_esq` → **esquerda**; `oi` → acena 3× com a **esquerda** (balanço espelhado do da direita) e baixa com `M_LOWER_LF`.
 
 ## Verificação
 Em `/home/luis/dev/aracno_jorge`, pelo orquestrador, ao fim de cada passo.
@@ -180,3 +189,14 @@ Pi de volta na fonte própria (`get_throttled=0x0`); `ping 10.0.0.2` 2/2. A plac
 - **Tempo de reação** (mudança de gesto no Pi → `motion` novo no AJS1): **~240 ms** nas três transições = debounce de 3 pacotes (200 ms) + até 100 ms do período do status. Um `RAISE` leva ~1,6 s até a pose ser confirmada (`pata_*_no_ar`).
 - **Corte de energia** logo depois do `oi` (12,7 s), quando a aranha começou a baixar a RF (`M_SLEEP_POSE`): **LED WARN vermelho na SMK** (Luiz), DE0 reiniciou, Pi continuou de pé (fonte própria). Na tentativa anterior (20:00), a placa reiniciou já no `M_STAND`. A bateria usada às 19:55, que fez o roteiro inteiro, não aguentou mais 2 rodadas.
 - **S13 [LAB]:** espelho, aceno, link perdido → `M_LOWER_LF` ≤ 1,1 s, pata no chão ≤ 3 s e reinício do emissor (19:55, emissor na placa), AJS1 e tempo de reação (20:01, emissor no Pi): **todos observados**. Falta um roteiro **inteiro** comandado pelo Pi com bateria cheia, que é o mesmo da demo (S14).
+
+### [PC] 2026-12-02 — `--costas` e `M_WAVE_LF`
+Escrito por Sonnet (`task`); revisado por Opus (`reviewer`): **APROVADO**, sem bloqueios.
+- `make -C firmware clean && make -C firmware test` → `mimica: 0 falhas`, `pwm/spider: 0 falhas`, `testes ok`; testes antigos inalterados (só o harness `Rig` ganhou `costas=false` por padrão).
+- Mutações (restauradas): em costas `BRACO_DIR → POSE_RAISED_L` → `mimica: 15 falhas`; `M_WAVE_LF` com RF → `pwm/spider: 6 falhas`; LOWER após o `M_WAVE_LF` virando `LOWER_REQUEST` → `mimica: 11 falhas`.
+- O `make test` não recompilava o teste quando só um header mudava (a regra de link usava `$^`, que levava os headers ao `g++` e estragava o `.d`): corrigido em `firmware/Makefile` (`$< $(HOSTOBJ)`).
+- `tools/cross-build.sh` → `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, stripped`.
+
+### [LAB] 2026-12-02 — mímica ao vivo com a câmera (sem `--costas`)
+Placa `./aracno --mimica --sensors 0x20 --speed 30 --max-s 300` (`rev=d4705ea`); Pi `run.py --preview 8080 --classifier rules --rotate 180` (R200 de ponta-cabeça no berço, cabo pelo rasgo). **Luiz: "levantou os braços certinho, e deu oi!"** — primeira vez com a pessoa na frente da câmera, sem emissor de bancada. Status no Pi: `braco_dir` → `M_SLEEP_POSE` (troca de pose), `neutro` → `M_WAVE` em curso.
+- Durante um aceno a **DE0 reiniciou** (UART mostrou o boot; `ping 10.0.0.2` voltou; o `aracno` não estava mais rodando). O Pi continuou exibindo o último status (`M_WAVE`, `linked=1`) — o `run.py` não marca o status como velho. Causa provável `[INFERÊNCIA]`: queda da bateria com a aranha em 4 apoios e Pi + R200 + power bank a bordo. Pi com `get_throttled=0x50000` (subtensão desde o boot).

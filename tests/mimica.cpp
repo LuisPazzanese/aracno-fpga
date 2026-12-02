@@ -148,8 +148,9 @@ struct Rig {
     Motion order[64];   // movimentos disparados, em ordem
     int norder;
     int wave_busy_cycles;
+    bool costas;   // o main escolhe M_WAVE_LF no lugar de M_WAVE quando --costas
 
-    Rig() : m(30), linked(true), t(10000), norder(0), wave_busy_cycles(0) {
+    explicit Rig(bool costas_ = false) : m(30, costas_), linked(true), t(10000), norder(0), wave_busy_cycles(0), costas(costas_) {
         pwm.init(&regs);
         sp.attach(&pwm);
         g.seq = 0; g.gesture = net::G_NEUTRO; g.conf = 0; g.flags = 0;
@@ -169,7 +170,7 @@ struct Rig {
             case Mimica::STAND_REQUEST:  if (!sp.busy() && sp.current() != M_STAND) started(M_STAND, 1); break;
             case Mimica::RAISE_L_REQUEST: started(M_RAISE_LF, 1); break;
             case Mimica::RAISE_R_REQUEST: started(M_RAISE_RF, 1); break;
-            case Mimica::WAVE_REQUEST:    started(M_WAVE, 3); break;
+            case Mimica::WAVE_REQUEST:    started(costas ? M_WAVE_LF : M_WAVE, 3); break;
             case Mimica::LOWER_REQUEST:   started(M_SLEEP_POSE, 1); break;
             case Mimica::LOWER_L_REQUEST: started(M_LOWER_LF, 1); break;
             default:   // STOP (o main: motion_for(STOP) = M_NONE → stop_after_cycle se ocupado); nunca anda
@@ -177,7 +178,7 @@ struct Rig {
                 if (sp.busy()) sp.stop_after_cycle();
                 break;
         }
-        if (sp.busy() && sp.current() == M_WAVE) ++wave_busy_cycles;
+        if (sp.busy() && (sp.current() == M_WAVE || sp.current() == M_WAVE_LF)) ++wave_busy_cycles;
         regs.settle(); t += 20; sp.tick(t);
         return c.action;
     }
@@ -409,9 +410,142 @@ static void mimica_tests() {
     }
 }
 
+// --costas: espelho visto de trás (braço dir → pata dir, braço esq → pata esq, oi → M_WAVE_LF e LOWER_L depois).
+static void costas_tests() {
+    // --- braço direito → pata DIREITA (M_RAISE_RF); baixa com M_SLEEP_POSE
+    {
+        Rig r(true); r.stand_up();
+        CHECK(r.send(net::G_BRACO_DIR) == STOP && r.send(net::G_BRACO_DIR) == STOP, "costas: 2 pacotes: ainda nada");
+        CHECK(r.send(net::G_BRACO_DIR) == Mimica::RAISE_R_REQUEST, "costas: BRACO_DIR ×3 → RAISE_R_REQUEST");
+        CHECK(r.sp.busy() && r.sp.current() == M_RAISE_RF && r.starts[M_RAISE_LF] == 0, "costas: BRACO_DIR dispara M_RAISE_RF");
+        r.run_busy_expect(Mimica::RAISE_R_REQUEST, "costas: RAISE_RF busy");
+        r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_RAISED_R, "costas: pose R");
+        r.send(net::G_NEUTRO, 0, 0); r.send(net::G_NEUTRO, 0, 0);
+        CHECK(r.send(net::G_NEUTRO, 0, 0) == Mimica::LOWER_REQUEST, "costas: pose R + neutro → LOWER_REQUEST");
+        CHECK(r.sp.current() == M_SLEEP_POSE && r.starts[M_LOWER_LF] == 0, "costas: pose R baixa com M_SLEEP_POSE");
+        r.idle(); r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_STAND, "costas: voltou a STAND");
+    }
+    // --- braço esquerdo → pata ESQUERDA (M_RAISE_LF); baixa com M_LOWER_LF
+    {
+        Rig r(true); r.stand_up();
+        CHECK(r.send_n(net::G_BRACO_ESQ, 3) == Mimica::RAISE_L_REQUEST, "costas: BRACO_ESQ ×3 → RAISE_L_REQUEST");
+        CHECK(r.sp.busy() && r.sp.current() == M_RAISE_LF && r.starts[M_RAISE_RF] == 0, "costas: BRACO_ESQ dispara M_RAISE_LF");
+        r.run_busy_expect(Mimica::RAISE_L_REQUEST, "costas: RAISE_LF busy");
+        r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_RAISED_L, "costas: pose L");
+        r.send(net::G_NEUTRO, 0, 0); r.send(net::G_NEUTRO, 0, 0);
+        CHECK(r.send(net::G_NEUTRO, 0, 0) == Mimica::LOWER_L_REQUEST, "costas: pose L + neutro → LOWER_L_REQUEST");
+        CHECK(r.sp.current() == M_LOWER_LF && r.starts[M_SLEEP_POSE] == 0, "costas: pose L baixa com M_LOWER_LF");
+        r.idle();
+    }
+    // --- oi ×3 → M_WAVE_LF (não M_WAVE) com 0xF9 durante os 18 passos; depois LOWER_L_REQUEST (LF no ar), nunca LOWER_REQUEST
+    {
+        Rig r(true); r.stand_up();
+        CHECK(r.send(net::G_OI) == STOP && r.send(net::G_OI) == STOP, "costas: 2 oi: ainda nada");
+        CHECK(r.send(net::G_OI) == Mimica::WAVE_REQUEST, "costas: 3º oi → WAVE_REQUEST");
+        CHECK(r.sp.busy() && r.sp.current() == M_WAVE_LF && r.starts[M_WAVE] == 0, "costas: oi dispara M_WAVE_LF, não M_WAVE");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "costas: WAVE_LF busy (nunca STOP)");
+        CHECK(r.sp.last_completed() == M_WAVE_LF, "costas: os 3 ciclos do WAVE_LF completaram");
+        CHECK(r.wave_busy_cycles >= 18, "costas: WAVE_LF ocupou >= 18 ciclos do laço");
+        CHECK(r.m.pose() == Mimica::POSE_STAND, "costas: pose() derivada ainda STAND com a LF no ar");
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "costas: após o WAVE_LF: LOWER_L_REQUEST");
+        CHECK(r.sp.busy() && r.sp.current() == M_LOWER_LF, "costas: baixa com M_LOWER_LF");
+        r.run_busy_expect(Mimica::LOWER_L_REQUEST, "costas: LOWER_LF busy");
+        for (int i = 0; i < 200; ++i) r.cycle();
+        CHECK(r.starts[M_WAVE_LF] == 1 && r.starts[M_LOWER_LF] == 1 && r.starts[M_SLEEP_POSE] == 0 && r.starts[M_WAVE] == 0,
+              "costas: um WAVE_LF e um LOWER_LF enquanto o oi continua");
+        r.send_n(net::G_NEUTRO, 3, 0, 0);
+        r.idle();
+        CHECK(r.send_n(net::G_OI, 3) == Mimica::WAVE_REQUEST && r.starts[M_WAVE_LF] == 2, "costas: novo oi após neutro → 2º WAVE_LF");
+        r.idle();
+    }
+    // --- pose R e alvo BRACO_ESQ (pata esq): baixa RF primeiro (M_SLEEP_POSE) e só depois RAISE_L
+    {
+        Rig r(true); r.stand_up();
+        r.send_n(net::G_BRACO_DIR, 3); r.idle(); r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_RAISED_R, "costas: pré: pose R");
+        r.send(net::G_BRACO_ESQ); r.send(net::G_BRACO_ESQ);
+        CHECK(r.send(net::G_BRACO_ESQ) == Mimica::LOWER_REQUEST, "costas: BRACO_ESQ com pose R → LOWER_REQUEST primeiro");
+        r.run_busy_expect(Mimica::LOWER_REQUEST, "costas: LOWER busy");
+        CHECK(r.cycle() == Mimica::RAISE_L_REQUEST, "costas: depois RAISE_L_REQUEST");
+        CHECK(r.order[r.norder - 2] == M_SLEEP_POSE && r.order[r.norder - 1] == M_RAISE_LF, "costas: ordem: SLEEP_POSE, RAISE_LF");
+        r.idle();
+    }
+    // --- alvo muda para BRACO_ESQ (pata esq) durante o WAVE_LF: LOWER_L, depois RAISE_L
+    {
+        Rig r(true); r.stand_up();
+        r.send_n(net::G_OI, 3);
+        for (int i = 0; i < 8; ++i) r.cycle();
+        CHECK(r.send_n(net::G_BRACO_ESQ, 3) == Mimica::WAVE_REQUEST && r.sp.current() == M_WAVE_LF, "costas: durante o WAVE_LF o código continua 0xF9");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "costas: WAVE_LF busy");
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "costas: primeiro LOWER_L");
+        r.run_busy_expect(Mimica::LOWER_L_REQUEST, "costas: LOWER_LF busy");
+        CHECK(r.cycle() == Mimica::RAISE_L_REQUEST, "costas: só depois RAISE_L");
+        CHECK(r.order[r.norder - 3] == M_WAVE_LF && r.order[r.norder - 2] == M_LOWER_LF && r.order[r.norder - 1] == M_RAISE_LF,
+              "costas: ordem: WAVE_LF, LOWER_LF, RAISE_LF");
+        r.idle();
+    }
+    // --- link perdido: a baixada certa para cada lado
+    {
+        Rig r(true); r.stand_up();
+        r.send_n(net::G_BRACO_DIR, 3); r.idle(); r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_RAISED_R, "costas: pré: pose R");
+        r.linked = false;
+        CHECK(r.cycle() == Mimica::LOWER_REQUEST, "costas: link perdido com pose R → LOWER_REQUEST");
+        r.idle();
+        CHECK(r.order[r.norder - 1] == M_SLEEP_POSE && r.starts[M_LOWER_LF] == 0, "costas: link perdido com pose R baixa com M_SLEEP_POSE");
+    }
+    {
+        Rig r(true); r.stand_up();
+        r.send_n(net::G_BRACO_ESQ, 3); r.idle(); r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_RAISED_L, "costas: pré: pose L");
+        r.linked = false;
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "costas: link perdido com pose L → LOWER_L_REQUEST");
+        r.idle();
+        CHECK(r.order[r.norder - 1] == M_LOWER_LF && r.starts[M_SLEEP_POSE] == 0, "costas: link perdido com pose L baixa com M_LOWER_LF");
+    }
+    // --- link perdido no meio do WAVE_LF: o WAVE termina (nunca STOP) e baixa com LOWER_L
+    {
+        Rig r(true); r.stand_up();
+        r.send_n(net::G_OI, 3);
+        for (int i = 0; i < 8; ++i) r.cycle();
+        r.linked = false;
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "costas: WAVE_LF busy com link perdido");
+        CHECK(r.sp.last_completed() == M_WAVE_LF, "costas: WAVE_LF completou");
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "costas: link perdido após WAVE_LF → LOWER_L_REQUEST");
+        r.idle();
+    }
+    // --- cortes da segurança (stop_after_step): a baixada do lado certo
+    {
+        Rig r(true); r.stand_up();
+        r.send_n(net::G_BRACO_DIR, 3);
+        r.sp.stop_after_step();
+        r.idle();
+        r.linked = false;
+        CHECK(r.cycle() == Mimica::LOWER_REQUEST, "costas: RAISE_RF cortado → LOWER_REQUEST");
+        r.idle();
+        CHECK(r.order[r.norder - 1] == M_SLEEP_POSE, "costas: baixou com M_SLEEP_POSE");
+    }
+    {
+        Rig r(true); r.stand_up();
+        r.send_n(net::G_OI, 3);
+        for (int i = 0; i < 8; ++i) r.cycle();
+        r.sp.stop_after_step();
+        r.idle();
+        CHECK(r.sp.last_completed() == M_STAND, "costas: WAVE_LF cortado não conta como concluído");
+        r.linked = false;
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "costas: WAVE_LF cortado → LOWER_L_REQUEST");
+        r.idle();
+        CHECK(r.order[r.norder - 1] == M_LOWER_LF && r.starts[M_SLEEP_POSE] == 0, "costas: baixou com M_LOWER_LF");
+    }
+}
+
 int main() {
     link_tests();
     mimica_tests();
+    costas_tests();
     if (fails) { std::printf("mimica: %d falhas\n", fails); return 1; }
     std::printf("mimica: 0 falhas\n");
     return 0;
