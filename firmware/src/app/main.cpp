@@ -2,7 +2,7 @@
 //   sensores → cérebro (demo/política) → segurança → servos, a 50 Hz, com watchdog e log.
 // Uso: aracno [--demo stand|walk N|turn N|esticar|deitar | --policy] [--sensors 0xMASK | --no-sensors] [--no-watchdog]
 //             [--speed S] [--apoio N] [--log ARQ] [--hz H] [--max-s S]   (--hz aceita 20..200: o watchdog da medula, 100 ms, exige >= 20 Hz; fora da faixa volta a 50)
-//   --apoio N (1..3, padrão 2): nível do "balanço" (inclinação do corpo, 8°/12°/16° no pé das patas de trás) antes de erguer uma pata da frente (M_RAISE_x/M_WAVE*). Vale em todo modo.
+//   --apoio N (1..3, padrão 2): nível do "balanço" antes de erguer uma pata da frente (M_RAISE_x/M_WAVE*): as 5 patas de apoio descem a foot 55 (corpo mais baixo) e o canto de trás do outro lado +8°/12°/16° (a metade nas patas MO e BX). Vale em todo modo.
 //   --policy: levanta (M_STAND) e depois entrega o comando à política aprendida (brain/weights.h).
 //   --mimica [--port N] [--costas] [--dorme-s N]: copia os gestos recebidos do Pi por UDP (AJG1, porta 5600; status AJS1 na 5601) (S13).
 //             Sem limite de tempo (Ctrl-C sai); só levanta/baixa uma pata da frente e acena, nunca anda. Use --sensors 0x20.

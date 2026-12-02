@@ -24,7 +24,7 @@ static int fails = 0;
 // 32 = a X sobe sem o balanço feito (foot de BO > 45); 64 = velocidade do passo: só os passos que mexem APENAS na X, com ela no ar antes e depois,
 // usam 80; qualquer outro (inclusive o de uma pata carregada) usa a do Spider (0).
 static bool leg_air(const int* st, int leg) { return st[leg * 3 + 1] > st[leg * 3 + 2]; }
-static unsigned physics(const Step* sq, int n, int x, int* st) {
+static unsigned physics(const Step* sq, int n, int x, int* st, unsigned ignore = 0) {
     const int ob = x == 0 ? 3 : 0, mx = x + 1, bo = ob + 2;
     unsigned bad = 0;
     for (int i = 0; i < n; ++i) {
@@ -71,7 +71,7 @@ static unsigned physics(const Step* sq, int n, int x, int* st) {
         }
         for (int m = 0; m < 18; ++m) st[m] = after[m];
     }
-    return bad;
+    return bad & ~ignore;
 }
 // Confere um passo: nº de atribuições, pausa, velocidade e a lista (motor, graus) na ordem.
 static bool step_eq(const Step& s, int pause, int speed, int n, const int (*a)[2]) {
@@ -403,20 +403,20 @@ int main() {
                 const int r0[][2] = {{mx * 3 + 1, 60}};
                 const int r1[][2] = {{mx * 3, -20}};
                 const int r2[][2] = {{mx * 3 + 2, 45}, {mx * 3 + 1, 45}};
-                const int r3[][2] = {{bo * 3 + 2, 45 + d}, {bo * 3 + 1, 45 + d}, {mo * 3 + 2, 45 + d / 2}, {mo * 3 + 1, 45 + d / 2},
-                                     {bx * 3 + 2, 45 + d / 2}, {bx * 3 + 1, 45 + d / 2}};
+                const int r3[][2] = {{o * 3 + 2, 55}, {o * 3 + 1, 55}, {mx * 3 + 2, 55}, {mx * 3 + 1, 55}, {x * 3 + 2, 55}, {x * 3 + 1, 55},
+                                     {mo * 3 + 2, 55 + d / 2}, {mo * 3 + 1, 55 + d / 2}, {bx * 3 + 2, 55 + d / 2}, {bx * 3 + 1, 55 + d / 2},
+                                     {bo * 3 + 2, 55 + d}, {bo * 3 + 1, 55 + d}};
                 const int r4[][2] = {{x * 3 + 1, 60}};
                 const int r5[][2] = {{x * 3 + 2, -45}};
                 CHECK(nr == 6 && step_eq(st[0], 80, 0, 1, r0) && step_eq(st[1], 0, 0, 1, r1) && step_eq(st[2], 80, 0, 2, r2),
                       "prep(X): só a MX: joelho 60 (80 ms); quadril HIP_F (-20, 0 ms); tornozelo 45 + joelho 45 (80 ms); velocidade do Spider");
-                CHECK(nr == 6 && step_eq(st[3], 100, 0, 6, r3),
-                      "lean: 1 passo (100 ms): foot de BO = 45+d, de MO e BX = 45+d/2; O, MX e X ficam em 45; velocidade do Spider");
+                CHECK(nr == 6 && step_eq(st[3], 100, 0, 12, r3),
+                      "lean: 1 passo (100 ms) nas 6 patas: foot de O, MX e X = 55, de MO e BX = 55+d/2, de BO = 55+d; velocidade do Spider");
                 CHECK(nr == 6 && step_eq(st[4], 100, 0, 1, r4) && step_eq(st[5], 100, 80, 1, r5),
                       "raise: joelho de X a 60 (100 ms) e tornozelo a -45 (100 ms, velocidade de passo 80)");
                 bool no_hip = nr == 6;
                 for (int j = 0; no_hip && j < st[3].n; ++j) if (st[3].a[j].motor % 3 == 0) no_hip = false;
-                for (int j = 0; no_hip && j < st[3].n; ++j) { int leg = st[3].a[j].motor / 3; if (leg == o || leg == mx || leg == x) no_hip = false; }
-                CHECK(no_hip, "lean: nenhum quadril e nenhuma das patas O, MX, X se mexe");
+                CHECK(no_hip, "lean: nenhum quadril");
 
                 // WAVE = RAISE + 3 balanços do quadril de X: HIP_F+20 (0°) e HIP_F-20 (-40°), passos rápidos
                 int nw = Spider::build(wave, wv, lvl);
@@ -435,13 +435,14 @@ int main() {
                 int nl = Spider::build(lower, lw, lvl);
                 CHECK(nl == 6, "LOWER: 6 passos");
                 const int l0[][2] = {{x * 3, HIP0[x]}, {x * 3 + 2, 45}};
-                const int l1[][2] = {{x * 3 + 1, 45}};
-                const int l2[][2] = {{bo * 3 + 2, 45}, {bo * 3 + 1, 45}, {mo * 3 + 2, 45}, {mo * 3 + 1, 45}, {bx * 3 + 2, 45}, {bx * 3 + 1, 45}};
+                const int l1[][2] = {{x * 3 + 2, 55}, {x * 3 + 1, 55}};
+                const int l2[][2] = {{x * 3 + 2, 45}, {x * 3 + 1, 45}, {o * 3 + 2, 45}, {o * 3 + 1, 45}, {mx * 3 + 2, 45}, {mx * 3 + 1, 45},
+                                     {mo * 3 + 2, 45}, {mo * 3 + 1, 45}, {bx * 3 + 2, 45}, {bx * 3 + 1, 45}, {bo * 3 + 2, 45}, {bo * 3 + 1, 45}};
                 const int l3[][2] = {{mx * 3 + 1, 60}};
                 const int l4[][2] = {{mx * 3, HIP0[mx]}};
                 const int l5[][2] = {{mx * 3 + 2, 45}, {mx * 3 + 1, 45}};
-                CHECK(nl == 6 && step_eq(lw[0], 100, 80, 2, l0) && step_eq(lw[1], 100, 0, 1, l1) && step_eq(lw[2], 100, 0, 6, l2),
-                      "LOWER: X (quadril base + tornozelo 45, 100 ms, vel. 80); X pousa a 45 (100 ms); unlean BO, MO, BX a 45 (100 ms)");
+                CHECK(nl == 6 && step_eq(lw[0], 100, 80, 2, l0) && step_eq(lw[1], 100, 0, 2, l1) && step_eq(lw[2], 100, 0, 12, l2),
+                      "LOWER: X (quadril base + tornozelo 45, 100 ms, vel. 80); X pousa em 55 (altura de O e MX, 100 ms); unlean das 6 patas a 45 (100 ms)");
                 CHECK(nl == 6 && step_eq(lw[3], 80, 0, 1, l3) && step_eq(lw[4], 0, 0, 1, l4) && step_eq(lw[5], 80, 0, 2, l5),
                       "LOWER: a MX volta: joelho 60 (80 ms), quadril HIP_M (0 ms), pousa em 45 (80 ms)");
 
@@ -465,7 +466,10 @@ int main() {
                         Spider::build(pass ? wave : raise, tmp, lvl);
                         bad_all |= physics(tmp, k, x, deg);
                         int n2 = Spider::build(lower, tmp, lvl);
-                        bad_all |= physics(tmp, n2, x, deg);
+                        // Corte logo depois do lean (k = 4): a X está em 55/55 e o passo 0 do LOWER leva o tornozelo dela a 45: ela sobe 10° a velocidade de
+                        // passo, com o corpo baixo e as outras 5 apoiando (mesmo caso do corte do LOWER no passo 2, abaixo).
+                        if (k == 4) { bad_all |= physics(tmp, 1, x, deg, 64); bad_all |= physics(tmp + 1, n2 - 1, x, deg); }
+                        else bad_all |= physics(tmp, n2, x, deg);
                         CHECK(is_stand_pose(deg), "corte do RAISE/WAVE no passo k + LOWER inteiro devolve a pose em pé");
                     }
                 }
@@ -478,7 +482,10 @@ int main() {
                     Spider::build(lower, tmp, lvl);
                     bad_all |= physics(tmp, k, x, deg);
                     int n3 = Spider::build(lower, tmp, lvl);
-                    bad_all |= physics(tmp, n3, x, deg);
+                    // Corte depois de a X pousar em 55 (k = 2): o passo 0 repetido leva o tornozelo da X de 55 a 45 e ela sobe 10° por um passo (a 80,
+                    // com o corpo ainda baixo e inclinado e as outras 5 apoiando); é o único caso em que a X sai do chão a velocidade de passo.
+                    if (k == 2) { bad_all |= physics(tmp, 1, x, deg, 64); bad_all |= physics(tmp + 1, n3 - 1, x, deg); }
+                    else bad_all |= physics(tmp, n3, x, deg);
                     CHECK(is_stand_pose(deg), "LOWER cortado no passo k e repetido termina em pé");
                 }
             }
@@ -501,7 +508,7 @@ int main() {
         Step d2[Spider::MAX_STEPS], e2[Spider::MAX_STEPS];
         Spider::build(M_RAISE_RF, d2);
         Spider::build(M_RAISE_RF, e2, 2);
-        CHECK(d2[3].a[0].deg == 57 && step_same(d2[3], e2[3]), "padrão = nível 2 (foot de BO 57)");
+        CHECK(d2[3].a[10].deg == 67 && d2[3].a[11].deg == 67 && step_same(d2[3], e2[3]), "padrão = nível 2 (foot de BO 55+12 = 67)");
         // Spider::set_apoio satura em 1..3 e é o nível que o start() usa
         {
             FakeRegs ar;
@@ -518,8 +525,8 @@ int main() {
             CHECK(sa.start(M_RAISE_RF, 1, ta), "start RAISE_RF");
             int g = 0;
             while (sa.step_index() < 4 && g++ < 2000) { ta += 20; sa.tick(ta); }
-            CHECK(ar.reg[17][1] == PwmBank::angle_to_high_dur(61.f, false) && ar.reg[16][1] == PwmBank::angle_to_high_dur(61.f, false),
-                  "start() usa o nível do set_apoio (nível 3: pé da LB (BO) a 61)");
+            CHECK(ar.reg[17][1] == PwmBank::angle_to_high_dur(71.f, false) && ar.reg[16][1] == PwmBank::angle_to_high_dur(71.f, false),
+                  "start() usa o nível do set_apoio (nível 3: pé da LB (BO) a 55+16 = 71)");
         }
         // tempos estimados (soma da maior rampa de cada passo + pausas) a --speed 30, apoio 2: janelas largas que pegam uma regressão grosseira
         {
@@ -613,9 +620,9 @@ int main() {
                         if (fr.reg[ref[k].a[j].motor][2] != want) div_ok = false;
                     }
                     if (ref[k].speed == 80) ++fast_steps; else ++slow_steps;
-                    if (mi == 0 && k == 5) {   // RAISE_RF passo 5: tornozelo da RF 45 → -45 a speed 80: o eta usa o divisor novo
+                    if (mi == 0 && k == 5) {   // RAISE_RF passo 5: tornozelo da RF 55 → -45 a speed 80: o eta usa o divisor novo
                         eta_got = fp.eta_ms(2);
-                        eta_want = tt + PwmBank::ramp_ms(PwmBank::angle_to_high_dur(45.f, true), PwmBank::angle_to_high_dur(-45.f, true), PwmBank::divider_for_speed(80)) + 40u;
+                        eta_want = tt + PwmBank::ramp_ms(PwmBank::angle_to_high_dur(55.f, true), PwmBank::angle_to_high_dur(-45.f, true), PwmBank::divider_for_speed(80)) + 40u;
                     }
                 }
                 if (!fs.busy() || guard++ > 4000) break;

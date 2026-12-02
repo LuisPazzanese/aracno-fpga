@@ -78,7 +78,7 @@ public:
     // ≥ FAULT_TIMEOUTS passos seguidos sem STATUS: FPGA/servo fora. Fica true até wake().
     bool fault() const { return fault_; }
     static const uint32_t FAULT_TIMEOUTS = 3;
-    // Nível da inclinação (lean) antes de erguer uma pata da frente: 1 = 8°, 2 = 12° (padrão), 3 = 16° no pé das patas de trás/do meio; satura em 1..3.
+    // Nível da inclinação (lean) antes de erguer uma pata da frente: 1 = 8°, 2 = 12° (padrão), 3 = 16° somados ao foot-base de apoio (55) nas patas MO, BX (metade) e BO; satura em 1..3.
     // Vale a partir do próximo start().
     void set_apoio(int n) { apoio_ = n < 1 ? 1 : n > 3 ? 3 : n; }
     int  apoio() const { return apoio_; }

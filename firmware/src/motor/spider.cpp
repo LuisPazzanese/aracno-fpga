@@ -162,13 +162,21 @@ void prep(Builder& b, const Side& s) {
     b.begin(80); b.set(s.mx, ANKLE_J, ANKLE); b.set(s.mx, KNEE, KNEE_DOWN);
 }
 
-// "Balanço" (1 passo, 6 patas no chão, nenhum quadril): inclina o corpo na diagonal oposta à X para tirar o peso dela.
-// foot de BO (trás do outro lado) = 45 + d, de MO e BX = 45 + d/2; O, MX e X ficam em 45. Foot maior = aquele canto do corpo mais baixo.
+// Altura das 5 patas de apoio com a X no ar. Mais baixo que o foot de pé (45): o joelho trabalha com a alavanca menor (cos 55° / cos 45° ≈ 0,8,
+// menos torque por perna) e o centro de massa fica mais perto do chão. Foot maior = aquele canto do corpo mais baixo.
+static const int LEAN_BASE = 55;
+
+// "Balanço" (1 passo, nenhum quadril; o corpo desce e inclina na diagonal oposta à X para tirar o peso dela): as 6 patas vão para
+// foot de O, MX e X = LEAN_BASE, de MO e BX = LEAN_BASE + d/2, de BO (trás do outro lado) = LEAN_BASE + d. A X fica aliviada, no plano das
+// vizinhas, e só então sobe (o RAISE parte de joelho e tornozelo 55).
 void lean(Builder& b, const Side& s) {
     b.begin(100);
-    b.foot(s.bo, KNEE_DOWN + b.d);
-    b.foot(s.mo, KNEE_DOWN + b.d / 2);
-    b.foot(s.bx, KNEE_DOWN + b.d / 2);
+    b.foot(s.o,  LEAN_BASE);
+    b.foot(s.mx, LEAN_BASE);
+    b.foot(s.x,  LEAN_BASE);
+    b.foot(s.mo, LEAN_BASE + b.d / 2);
+    b.foot(s.bx, LEAN_BASE + b.d / 2);
+    b.foot(s.bo, LEAN_BASE + b.d);
 }
 
 // Levantar a pata da frente X (já sem peso): joelho a KNEE_UP e depois tornozelo a ANKLE - 90 (a perna no ar, só ela se mexe, passo rápido).
@@ -195,15 +203,17 @@ void wave_swings(Builder& b, int x) {
 
 // Descida (6 passos), o inverso do RAISE:
 //   1. X no ar volta ao quadril base e ao tornozelo ANKLE (passo rápido);
-//   2. X pousa (joelho KNEE_DOWN), em foot 45, a mesma altura das vizinhas O e MX, com o corpo ainda inclinado;
-//   3. unlean: BO, MO e BX voltam a foot 45 (6 no chão);
+//   2. X pousa em foot LEAN_BASE (joelho e tornozelo), a mesma altura das vizinhas O e MX, com o corpo ainda baixo e inclinado;
+//   3. unlean: as 6 patas voltam a foot 45 (6 no chão, nenhuma no ar);
 //   4. a MX volta: joelho KNEE_UP, quadril na base (HIP_M) com o pé fora do chão, pousa em foot 45.
-// Fim = pose em pé do reset_pose nas 18 juntas. Idempotente em qualquer ponto de corte: repetir o M_LOWER_* termina a descida.
+// Fim = pose em pé do reset_pose nas 18 juntas. Repetir o M_LOWER_* depois de um corte termina a descida.
 void lower_front(Builder& b, int x) {
     const Side s = side_of(x);
     b.begin(100, FAST); b.set(x, HIP, hip0[x]); b.set(x, ANKLE_J, ANKLE);
-    b.begin(100); b.set(x, KNEE, KNEE_DOWN);
-    b.begin(100); b.foot(s.bo, KNEE_DOWN); b.foot(s.mo, KNEE_DOWN); b.foot(s.bx, KNEE_DOWN);
+    b.begin(100); b.foot(x, LEAN_BASE);
+    b.begin(100);
+    b.foot(x, KNEE_DOWN); b.foot(s.o, KNEE_DOWN); b.foot(s.mx, KNEE_DOWN);
+    b.foot(s.mo, KNEE_DOWN); b.foot(s.bx, KNEE_DOWN); b.foot(s.bo, KNEE_DOWN);
     b.begin(80); b.set(s.mx, KNEE, KNEE_UP);
     b.begin(0);  b.set(s.mx, HIP, hip0[s.mx]);
     b.begin(80); b.set(s.mx, ANKLE_J, ANKLE); b.set(s.mx, KNEE, KNEE_DOWN);
