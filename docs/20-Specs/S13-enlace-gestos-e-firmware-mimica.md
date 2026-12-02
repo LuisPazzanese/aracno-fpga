@@ -209,4 +209,21 @@ Escrito por Sonnet (`task`); revisado por Opus (`reviewer`): **APROVADO**, sem b
 
 ### [LAB] 2026-12-02 — mímica ao vivo com a câmera (sem `--costas`)
 Placa `./aracno --mimica --sensors 0x20 --speed 30 --max-s 300` (`rev=d4705ea`); Pi `run.py --preview 8080 --classifier rules --rotate 180` (R200 de ponta-cabeça no berço, cabo pelo rasgo). **Luiz: "levantou os braços certinho, e deu oi!"** — primeira vez com a pessoa na frente da câmera, sem emissor de bancada. Status no Pi: `braco_dir` → `M_SLEEP_POSE` (troca de pose), `neutro` → `M_WAVE` em curso.
-- Durante um aceno a **DE0 reiniciou** (UART mostrou o boot; `ping 10.0.0.2` voltou; o `aracno` não estava mais rodando). O Pi continuou exibindo o último status (`M_WAVE`, `linked=1`) — o `run.py` não marca o status como velho. Causa provável `[INFERÊNCIA]`: queda da bateria com a aranha em 4 apoios e Pi + R200 + power bank a bordo. Pi com `get_throttled=0x50000` (subtensão desde o boot).
+- Durante um aceno a **DE0 reiniciou** (UART mostrou o boot; `ping 10.0.0.2` voltou; o `aracno` não estava mais rodando). O Pi continuou exibindo o último status (`M_WAVE`, `linked=1`) — o `run.py` não marca o status como velho. Causa provável `[INFERÊNCIA]`: sobrecarga das 5 patas de apoio com Pi + R200 + power bank a bordo ("ficou muito pesado quando ela levantou a pata", Luiz) e bateria com 2 de 4 LEDs. Mais 4 quedas no aceno no mesmo dia (uma com `--costas`, `M_WAVE_LF`). Pi com `get_throttled=0x50000`/`0x50005` (subtensão).
+
+### [LAB] 2026-12-02 ~16:09 — transferência de peso (`2b27c46`, `--apoio 2`), roteiro inteiro sem queda
+Bateria trocada (a anterior com 2 LEDs aguentou o `M_RAISE_LF` parada com a pata no ar). Placa `./aracno --mimica --sensors 0x20 --speed 30 --apoio 2 --max-s 150`; Pi `python3 ~/mimica/tools/gesture_send.py --de0 10.0.0.2 braco_dir:12 neutro:12 oi:15 neutro:12`. AJS1 no Pi (mudanças):
+```
+16:09:20.327 gesto=braco_dir por 12.0 s
+16:09:20.562 AJS1 seq=3 pose=em_pe motion=M_RAISE_LF linked=1
+16:09:28.162 AJS1 seq=79 pose=pata_esq_no_ar motion=M_NONE linked=1
+16:09:32.327 gesto=neutro por 12.0 s
+16:09:32.562 AJS1 seq=123 pose=pata_esq_no_ar motion=M_LOWER_LF linked=1
+16:09:39.662 AJS1 seq=194 pose=em_pe motion=M_NONE linked=1
+16:09:44.328 gesto=oi por 15.0 s
+16:09:44.562 AJS1 seq=243 pose=em_pe motion=M_WAVE linked=1
+16:09:53.463 AJS1 seq=332 pose=em_pe motion=M_LOWER_RF linked=1
+16:10:00.463 AJS1 seq=402 pose=em_pe motion=M_NONE linked=1
+```
+- Tempos medidos: RAISE 7,6 s; LOWER_LF 7,1 s; WAVE 8,9 s; LOWER_RF 7,0 s (estimativas: 7,4 / 7,0 / 8,7 / 7,0). Reação ~235 ms.
+- **Placa viva até o fim** (status até 16:10:11; `aracno` rodando depois). Primeiro aceno completo do dia sem queda, com a carga a bordo.
