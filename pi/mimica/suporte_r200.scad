@@ -14,10 +14,11 @@
 PARA_IMPRESSAO = true;
 
 // ---- Furos do acrílico (M3) ------------------------------------------------
-// Medido pelo Luiz com paquímetro em 2026-11-26: furos do acrílico Ø4 mm, borda do furo a 2,5 mm da borda
-// do acrílico (lado de 70 mm) → centros a 2,5 + 2 = 4,5 mm da borda → 70 − 2×4,5 = 61 mm centro a centro.
-// A 1ª impressão com 60 mm (medida de régua, 2026-11-25) não alinhou.
-FURO_DIST   = 61;
+// Medido pelo Luiz com paquímetro em 2026-11-26: vão entre as bordas INTERNAS dos furos do acrílico = 59 mm,
+// furos Ø4 mm → 59 + 4 = 63 mm centro a centro. A 1ª impressão com 60 mm (régua, 2026-11-25) não alinhou;
+// ela mediu 56,5 mm de vão interno (modelo: 56,6), então a impressora está em escala certa.
+// A conta por "2,5 mm da borda do acrílico de 70 mm" (61 mm) estava errada.
+FURO_DIST   = 63;
 FURO_D      = 3.6;    // furo passante M3: 3,0 + folga maior, porque furo impresso sai menor que o modelado
 CABECA_D    = 6.6;    // furo largo para a cabeça do parafuso M3 (cilíndrica 5,5 + folga) e a chave
 OMBRO       = 4;      // altura do ombro de apoio da cabeça, medida a partir do chão (z)

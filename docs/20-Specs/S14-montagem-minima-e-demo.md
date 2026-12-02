@@ -78,5 +78,5 @@ Pendente. Colar aqui: medições do acrílico e da R200; imagens do suporte; fre
 
 ### [LAB] 2026-11-26 — 1ª impressão não alinhou; furos medidos com paquímetro (Luiz)
 - A peça impressa com `FURO_DIST=60` saiu certa no resto, mas os furos não alinharam com os do acrílico.
-- Medida com paquímetro: furos de **Ø 4 mm** no acrílico (não 3), borda do furo a **2,5 mm** da borda do acrílico dos dois lados, lado de **70 mm** → centros a 4,5 mm da borda → **61 mm** centro a centro.
-- `suporte_r200.scad`: `FURO_DIST=61`, `FURO_D=3.6` (era 3,4; furo impresso sai menor). STL e PNGs regenerados (`Status: NoError`); peça com 136,6 × 42,1 × 17,4 mm na posição de impressão. Reimpressão com as mesmas configurações.
+- Medida com paquímetro: vão entre as bordas **internas** dos furos do acrílico = **59 mm**, furos de **Ø 4 mm** (não 3) → **63 mm** centro a centro. Conferência: a peça da 1ª impressão mediu 56,5 mm de vão interno (modelo 56,6) → impressora em escala certa. Uma conta intermediária pela borda do acrílico ("2,5 mm da borda, lado de 70 mm" → 61 mm) estava errada e não foi impressa.
+- `suporte_r200.scad`: `FURO_DIST=63`, `FURO_D=3.6` (era 3,4; furo impresso sai menor). STL e PNGs regenerados (`Status: NoError`); corte do STL de montagem a z = 1 mm: furos em x = ±31,50 mm, Ø 3,60 mm. Peça com 136,6 × 42,1 × 17,4 mm na posição de impressão. Reimpressão com as mesmas configurações.
