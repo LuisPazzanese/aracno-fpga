@@ -27,7 +27,7 @@ POSES = ["em_pe", "pata_esq_no_ar", "pata_dir_no_ar", "dormindo", "acordando", "
 # Ordem de motor::Motion em firmware/src/motor/spider.h
 MOTIONS = ["M_NONE", "M_STAND", "M_FORWARD", "M_BACKWARD", "M_ROTATE_L", "M_ROTATE_R", "M_TILT_F", "M_TILT_B",
            "M_TILT_L", "M_TILT_R", "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE",
-           "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF"]
+           "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF", "M_LIE_DOWN", "M_DANCE"]
 STATUS_VALIDADE = 1.5   # s; AJS1 mais velho que isso não é mostrado (a DE0 manda a cada ~0,1 s)
 
 
