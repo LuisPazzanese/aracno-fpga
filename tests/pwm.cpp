@@ -589,6 +589,63 @@ int main() {
         uint32_t t_lie = est_ms(ld, ne, 30, deg);
         CHECK(t_lie <= 1200, "LIE_DOWN a speed 30: cerca de 1 s");
     }
+    // --- M_DANCE: 29 passos a partir da pose em pé: stomps (1 pata por vez), "sim", "não", pulo, rebolado; fora dos stomps as 6 patas ficam no chão
+    {
+        static const int HIP0[6] = {-20, 0, 20, -20, 0, 20};
+        Step dn[Spider::MAX_STEPS], tt1[Spider::MAX_STEPS];
+        int nd = Spider::build(M_DANCE, dn);
+        CHECK(nd == 8 + 4 + 8 + 4 + 5 && nd <= Spider::MAX_STEPS, "DANCE: 8 stomps + 4 sim + 8 não + 4 pulo + 5 rebolado = 29 passos");
+        bool st_ok = nd == 29;
+        static const int stomp_motor[4] = {1, 1, 10, 10}, stomp_deg[4] = {60, 45, 60, 45};   // joelho da RF (motor 1) e da LF (motor 10)
+        for (int i = 0; st_ok && i < 8; ++i) {
+            const int a[][2] = {{stomp_motor[i % 4], stomp_deg[i % 4]}};
+            if (!step_eq(dn[i], 60, 0, 1, a)) st_ok = false;
+        }
+        CHECK(st_ok, "DANCE 0-7: stomp: joelho da RF 60→45, da LF 60→45, ×2; uma pata por passo, 60 ms");
+        static const Motion tl[] = {M_TILT_F, M_TILT_N, M_TILT_B, M_TILT_N, M_TILT_R, M_TILT_N, M_TILT_L, M_TILT_N, M_TILT_R, M_TILT_N, M_TILT_L, M_TILT_N};
+        bool tilt_ok = nd == 29;
+        for (int i = 0; tilt_ok && i < 12; ++i) {
+            Spider::build(tl[i], tt1);   // 1 passo
+            const Step& q = dn[8 + i];
+            int pause = i < 4 ? 150 : 120;
+            if (q.n != tt1[0].n || q.pause_ms != pause || q.speed != 0) { tilt_ok = false; break; }
+            for (int j = 0; j < q.n; ++j) if (q.a[j].motor != tt1[0].a[j].motor || q.a[j].deg != tt1[0].a[j].deg) tilt_ok = false;
+        }
+        CHECK(tilt_ok, "DANCE 8-19: 'sim' (TILT_F,N,B,N, 150 ms) e 'não' (TILT_R,N,L,N ×2, 120 ms) iguais aos passos dos M_TILT_*");
+        bool jump_ok = nd == 29;
+        for (int i = 0; jump_ok && i < 4; ++i) {
+            const Step& q = dn[20 + i];
+            int f = i % 2 == 0 ? 60 : 45;
+            if (q.n != 12 || q.pause_ms != 100 || q.speed != 0) { jump_ok = false; break; }
+            for (int leg = 0; leg < 6; ++leg)
+                if (q.a[2 * leg].motor != leg * 3 + 2 || q.a[2 * leg].deg != f || q.a[2 * leg + 1].motor != leg * 3 + 1 || q.a[2 * leg + 1].deg != f) jump_ok = false;
+        }
+        CHECK(jump_ok, "DANCE 20-23: pulo: foot das 6 patas a 60 e a 45, ×2, 100 ms");
+        static const int wig[5] = {10, -10, 10, -10, 0};
+        bool wig_ok = nd == 29;
+        for (int i = 0; wig_ok && i < 5; ++i) {
+            const Step& q = dn[24 + i];
+            if (q.n != 6 || q.pause_ms != 80 || q.speed != 0) { wig_ok = false; break; }
+            for (int leg = 0; leg < 6; ++leg) if (q.a[leg].motor != leg * 3 || q.a[leg].deg != HIP0[leg] + wig[i]) wig_ok = false;
+        }
+        CHECK(wig_ok, "DANCE 24-28: rebolado: todos os quadris hip0 +10, -10, +10, -10, hip0 (80 ms)");
+        // simulação a partir da pose em pé: nos passos 0 e 4 só a RF no ar, em 2 e 6 só a LF; todos os outros passos com as 6 no chão (nunca 2 no ar)
+        int deg[18];
+        stand_pose(deg);
+        bool air_ok = true;
+        for (int i = 0; i < nd; ++i) {
+            for (int j = 0; j < dn[i].n; ++j) deg[dn[i].a[j].motor] = dn[i].a[j].deg;
+            int nair = 0, which = -1;
+            for (int leg = 0; leg < 6; ++leg) if (leg_air(deg, leg)) { ++nair; which = leg; }
+            int want_leg = i >= 8 ? -1 : i % 4 == 0 ? 0 : i % 4 == 2 ? 3 : -1;
+            if (nair != (want_leg >= 0 ? 1 : 0) || (want_leg >= 0 && which != want_leg)) air_ok = false;
+        }
+        CHECK(air_ok, "DANCE: stomp = só a pata do passo no ar (RF em 0 e 4, LF em 2 e 6); nos demais passos as 6 no chão; nunca 2 no ar");
+        CHECK(is_stand_pose(deg), "DANCE termina na pose em pé nas 18 juntas");
+        stand_pose(deg);
+        uint32_t t_dance = est_ms(dn, nd, 30, deg);
+        CHECK(t_dance >= 3000 && t_dance <= 9000, "DANCE a speed 30: alguns segundos");
+    }
     // --- Velocidade por passo: issue_step escreve o divisor do passo (80) ou o do Spider (30) em cada motor do passo, antes do move
     {
         static const Motion ms[4] = {M_RAISE_RF, M_WAVE_LF, M_LOWER_LF, M_FORWARD};

@@ -16,8 +16,8 @@ QUADRIL_E, QUADRIL_D = 23, 24
 # Ordem dos 8 pontos usados nas features
 PONTOS = [OMBRO_E, OMBRO_D, COTOVELO_E, COTOVELO_D, PULSO_E, PULSO_D, QUADRIL_E, QUADRIL_D]
 
-# Índices 0..4 = código de rede (byte `gesture` do AJG1)
-GESTURES = ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq"]   # oi = mão direita da pessoa, oi_esq = esquerda
+# Índices 0..5 = código de rede (byte `gesture` do AJG1)
+GESTURES = ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq", "danca"]   # oi = mão direita da pessoa, oi_esq = esquerda; danca = os dois braços levantados
 
 N_FRAME = 18   # 16 coordenadas + visibilidade dos dois pulsos
 N_WINDOW = 38  # média (18) + desvio-padrão (18) + trocas de sinal (2)
@@ -28,7 +28,7 @@ _X_PULSO_D = 2 * PONTOS.index(PULSO_D)
 
 _TROCAS = [(OMBRO_E, OMBRO_D), (COTOVELO_E, COTOVELO_D), (PULSO_E, PULSO_D), (QUADRIL_E, QUADRIL_D)]
 
-_ESPELHO = {"braco_esq": "braco_dir", "braco_dir": "braco_esq", "oi": "oi_esq", "oi_esq": "oi"}
+_ESPELHO = {"braco_esq": "braco_dir", "braco_dir": "braco_esq", "oi": "oi_esq", "oi_esq": "oi"}  # neutro e danca são simétricos
 
 
 def shoulder_scale(lm):

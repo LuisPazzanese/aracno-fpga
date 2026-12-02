@@ -95,6 +95,11 @@ Histórico: o ByeBye com Pi + power bank + R200 a bordo cortava a SMK (5 quedas)
 - Logs: `mimica: dormindo` / `acordando (oi)` / `deitando (sem pessoa ha N s)`. `gesture_send.py`: token `sem_pessoa:N` (flags=0) e nomes das poses 3–5.
 - Latência esperada do "oi" ao aceno a partir do sono: ~1 s de detecção + ~6 s de boot + 2 s de subida; gestos seguintes ~3 s.
 
+### Aceno com lado e dança (2026-12-02 noite)
+- Gestos: 0 neutro, 1 braco_esq, 2 braco_dir, **3 oi = mão direita acenando**, **4 oi_esq = mão esquerda**, **5 danca = os dois braços levantados e parados**; `gesture > 5` → NEUTRO. Espelho do aceno: `oi` → `M_WAVE_LF` (`WAVE_L_REQUEST` 0xF5), `oi_esq` → `M_WAVE` (0xF9); `--costas` inverte; trocar de mão acena de novo com a outra pata (`wave_armed_` re-arma quando o alvo muda; ao começar um aceno desarma só se o alvo atual é o oi que o gerou — bloqueio da revisão Opus). Os dois ois acordam; `danca` não.
+- `M_DANCE` (29 passos, no lugar; `DEMO_Dance` da Terasic sem Rollover/andar/girar): stomp RF/LF ×2, tilt F/N/B/N, tilt R/N/L/N ×2, pulo foot 60/45 ×2, quadris hip0±10 ×2 e volta; ~8,6 s a `--speed 30`. `DANCE_REQUEST` 0xF4; regra 7b (em pé, ociosa, sem pendência, 1× por gesto); ao terminar com link → tchau `WAVE_L_REQUEST` → LOWER_L. `--demo dancar` (0xF3; M_STAND → M_DANCE → segura; após abort exige novo M_STAND). Opus APROVADO (2 ressalvas aplicadas).
+- Pi: `--pessoas N` (padrão 1: 8,2 fps; 2–3: 4,0 fps); `danca` tem prioridade sobre `braco_*`; aceno de um lado vence braço parado do outro.
+
 ### Integração (`firmware/src/app/main.cpp`)
 - Flag `--mimica [--port 5600]` (padrão literal; o endereço do Pi é o peer do último pacote, sem flag de IP); rejeitar `--mimica` junto com `--demo` ou `--policy` (`return 2`); `main.cpp:122` passa a `if (mode == STAND && max_s == 0 && !use_mimica) max_s = 30;` (`--mimica` sem limite de tempo); linha de uso: `--mimica [--port N]: copia gestos recebidos por UDP do Pi (S13); use --sensors 0x20`.
 - Abre `GestureLink` **antes de `bridge.open()`** (falha → `return 1` com `mimica: porta 5600 ocupada/indisponível`, sem tocar no hardware).
@@ -237,3 +242,10 @@ Bateria trocada (a anterior com 2 LEDs aguentou o `M_RAISE_LF` parada com a pata
 ```
 - Tempos medidos: RAISE 7,6 s; LOWER_LF 7,1 s; WAVE 8,9 s; LOWER_RF 7,0 s (estimativas: 7,4 / 7,0 / 8,7 / 7,0). Reação ~235 ms.
 - **Placa viva até o fim** (status até 16:10:11; `aracno` rodando depois). Primeiro aceno completo do dia sem queda, com a carga a bordo.
+
+### [LAB] 2026-12-02 17:10 — mímica rápida + standby (`e970543`), bancada
+`./aracno --mimica --sensors 0x20 --speed 30 --apoio 2`; Pi `gesture_send.py oi:4 neutro:14 braco_dir:6 neutro:6 sem_pessoa:22`. AJS1: `dormindo` → (oi) `acordando M_STAND` 17:10:20.2 → `em_pe M_WAVE` 26.2 (boot 6,0 s; aceno de boot) → `M_LOWER_RF` 29.9 (WAVE 3,7 s) → ocioso 31.9 (LOWER 2,0 s) → (braco_dir) `M_RAISE_LF` 38.2 → `pata_esq_no_ar` 40.3 (**RAISE 2,1 s**) → **DE0 reiniciou às 41.1**, parada com a LF no ar (o WAVE, com a pata no ar ~2,5 s, passou). Hipótese: > 65 W com 5 patas a joelho 45 → `LEAN_BASE = 55` (`a4b50aa`).
+
+### [LAB] 2026-12-02 ~17:30–17:45 — com a câmera, corpo baixo (`a4b50aa`), 15 min sem queda
+Pi `run.py --preview 8080 --classifier rules --rotate 180` (6 fps com 1 pessoa; com `num_poses=3` caía a 3 fps → padrão voltou a 1). Log da placa: 9 acenos (`M_WAVE` 3,8 s + `M_LOWER_RF` 2,1 s cada), **`M_RAISE_LF` segurado 4,6 s sem corte** (834030→838650), link perdido ao parar o Pi → 15 s → `M_LIE_DOWN` → `servos desligados` → `dormindo`; `max-s` 900 atingido com **45 000 ciclos, p99 20 000 µs, 0 timeouts**. Placa viva do início ao fim.
+- Luiz: a aranha acenava só com a pata direita (por desenho); pedido de espelho por mão → `3d5f270` (oi = mão direita → LF; `oi_esq` = 4 → RF). **Luiz, 17:55: "funcionou! acenou com as duas patas."** Pendente: medir a latência oi → aceno com a câmera (esperado ~1 s + 6 s de boot).

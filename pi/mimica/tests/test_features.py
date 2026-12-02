@@ -109,9 +109,10 @@ class TestMirror(unittest.TestCase):
         self.assertEqual(F.mirror_label("oi"), "oi_esq")
         self.assertEqual(F.mirror_label("oi_esq"), "oi")
         self.assertEqual(F.mirror_label("neutro"), "neutro")
+        self.assertEqual(F.mirror_label("danca"), "danca")
 
     def test_gestos(self):
-        self.assertEqual(F.GESTURES, ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq"])
+        self.assertEqual(F.GESTURES, ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq", "danca"])
 
 
 if __name__ == "__main__":

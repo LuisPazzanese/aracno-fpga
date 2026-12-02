@@ -32,6 +32,8 @@ def gerar_csv(caminho, rotulo, seed, n=160):
             lm = make_lm(p16=(0.34, 0.08), p14=(0.35, 0.2))
         elif rotulo == "oi":
             lm = make_lm(p16=(0.34 + 0.06 * math.sin(1.3 * k + fase), 0.35))
+        elif rotulo == "danca":
+            lm = make_lm(p15=(0.66, 0.08), p13=(0.65, 0.2), p16=(0.34, 0.08), p14=(0.35, 0.2))
         else:
             lm = make_lm(p15=(0.66 + 0.06 * math.sin(1.3 * k + fase), 0.35))
         lm[:, :2] += j

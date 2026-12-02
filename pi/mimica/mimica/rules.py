@@ -5,7 +5,7 @@ from .features import (COTOVELO_D, COTOVELO_E, OMBRO_D, OMBRO_E, PULSO_D, PULSO_
                        shoulder_scale, sign_changes)
 
 # Código de gesto = índice em features.GESTURES
-NEUTRO, BRACO_ESQ, BRACO_DIR, OI, OI_ESQ = 0, 1, 2, 3, 4   # OI = mão direita da pessoa, OI_ESQ = esquerda
+NEUTRO, BRACO_ESQ, BRACO_DIR, OI, OI_ESQ, DANCA = 0, 1, 2, 3, 4, 5   # OI = mão direita da pessoa, OI_ESQ = esquerda
 
 CONF_REGRA = 90
 CONF_NEUTRO = 60
@@ -51,12 +51,14 @@ def classify_rules(window_lm):
     if OI_ESQ in acenando:
         return OI_ESQ, CONF_REGRA
 
-    # braço levantado: pulso acima do ombro e mão parada (pp < 0.20*s); se ambos, o de pulso mais alto.
+    # braço levantado: pulso acima do ombro e mão parada (pp < 0.20*s); os dois = "danca".
     # Mão que mexe mais que isso mas não chega a "oi" (aceno fraco) fica neutro.
     levantados = [l for l in visiveis
                   if lm[l[0], 1] < lm[l[1], 1] - ALTURA_BRACO * s
                   and _pp_x_pulso(window_lm, l[0])[0] < PARADO_BRACO * s]
+    if len(levantados) == 2:   # os dois braços levantados e parados
+        return DANCA, CONF_REGRA
     if levantados:
-        return min(levantados, key=lambda l: lm[l[0], 1])[3], CONF_REGRA
+        return levantados[0][3], CONF_REGRA
 
     return NEUTRO, CONF_NEUTRO

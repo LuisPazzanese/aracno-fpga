@@ -1,7 +1,7 @@
 # pi/mimica — pose e gestos no Raspberry Pi (ADR-012, S12)
 
 A R200 no Pi 4 alimenta o MediaPipe Pose Landmarker (lite); um classificador de gestos
-(regras ou MLP treinado por nós) decide `neutro | braco_esq | braco_dir | oi | oi_esq`; o Pi manda o
+(regras ou MLP treinado por nós) decide `neutro | braco_esq | braco_dir | oi | oi_esq | danca`; o Pi manda o
 gesto por UDP à DE0 (AJG1, porta 5600) e lê o status (AJS1, porta 5601). "E"/"D" = esquerda/direita
 **da pessoa**. Protocolo e firmware: S13.
 
@@ -46,7 +46,7 @@ um em ordem: fica o primeiro que aceita YUYV 640×480 (formato lido de volta) e 
 ~/mimica-venv/bin/python ~/mimica/record.py --session s1 --person luiz --label oi --seconds 60 [--rotate 180]
 ```
 
-`--label` ∈ `neutro, braco_esq, braco_dir, oi, oi_esq`; `--session`/`--person` sem `_`. Contagem de 3 s no
+`--label` ∈ `neutro, braco_esq, braco_dir, oi, oi_esq, danca`; `--session`/`--person` sem `_`. Contagem de 3 s no
 preview, depois grava `data/<sessao>_<pessoa>_<rotulo>.csv` (`ts_ms,x0,y0,v0,...,x32,y32,v32`, um
 quadro por linha com pose detectada; sobrescreve se existir). Traga os CSV para o PC:
 `rsync -a aracno-pi:~/mimica/data/ pi/mimica/data/`.
@@ -54,7 +54,7 @@ quadro por linha com pose detectada; sobrescreve se existir). Traga os CSV para 
 - `neutro`: em pé, braços soltos, andando um pouco.
 - `braco_esq` / `braco_dir`: braço estendido acima da cabeça, parado e com pequenas variações (a regra aceita pico a pico < 0,20·s).
 - `oi`: mão **direita** (da pessoa) acima do cotovelo, acenando de um lado para o outro; `oi_esq`: o mesmo com a mão esquerda
-  (código de rede 4). No treino, o espelho de cada `oi` vira `oi_esq` e vice-versa; as gravações antigas de `oi` (s1) valem
+  (código de rede 4). `danca` (5): os dois braços estendidos acima da cabeça, parados. No treino, o espelho de cada `oi` vira `oi_esq` e vice-versa; as gravações antigas de `oi` (s1) valem
   se foram feitas com a mão direita.
 
 **Enquadramento antes de gravar** (a 1ª s1 foi perdida por isso): câmera na altura e na inclinação da aranha (baixa,
@@ -95,7 +95,8 @@ mostra `DE0: --` (sem link ou sem resposta), não o último valor.
 **Regras de gesto** (contingência sem MLP; origem = meio dos ombros, s = distância entre ombros, janela de 10 quadros):
 - `oi` (mão direita) / `oi_esq` (mão esquerda): o pulso, acima do cotovelo **e** ≥ 3 trocas de sinal da velocidade em x **e** pico a pico do x ≥ 0,35·s; as duas mãos acenando → `oi`; lado = o mesmo de `braco_dir`/`braco_esq`
   (direita/esquerda **da pessoa**, índices 16/15 do MediaPipe);
-- `braco_*`: pulso acima do ombro (y < ombro − 0,20·s) **e** mão parada (pico a pico do x < 0,20·s);
+- `danca`: os dois pulsos acima do ombro (y < ombro − 0,20·s) **e** parados (pico a pico do x < 0,20·s cada); vem depois de `oi`/`oi_esq` (um aceno vale mais) e antes de `braco_*`;
+- `braco_*`: um só pulso acima do ombro (y < ombro − 0,20·s) **e** mão parada (pico a pico do x < 0,20·s);
 - mão que mexe entre 0,20·s e 0,35·s (aceno fraco), ou com menos de 3 trocas, não é nem um nem outro: `neutro`. Ctrl-C (ou SIGTERM) envia 3 pacotes `neutro` e sai.
 Contingência de desempenho: `--width 320 --height 240 --det-every 2`.
 

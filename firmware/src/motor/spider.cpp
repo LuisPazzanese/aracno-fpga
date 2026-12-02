@@ -72,8 +72,8 @@ void rotate_cycle(Builder& b, int s) {
 }
 
 // CSpider::TiltForward/Backward/Left/Right/None.
-void tilt(Builder& b, Motion m) {
-    b.begin();
+void tilt(Builder& b, Motion m, uint16_t pause = 0) {
+    b.begin(pause);
     switch (m) {
     case M_TILT_F:
         b.foot(LF, KNEE_DOWN + DANCE); b.foot(LM, KNEE_DOWN); b.foot(LB, KNEE_DOWN - DANCE);
@@ -219,6 +219,35 @@ void lower_front(Builder& b, int x) {
     b.begin(80); b.set(s.mx, ANKLE_J, ANKLE); b.set(s.mx, KNEE, KNEE_DOWN);
 }
 
+// Dança (a partir da pose em pé, 29 passos; só os stomps tiram uma pata do chão, uma por vez):
+//   (a) Stomp (CSpider::Stomp, 476): joelho da RF a 60 e de volta a 45, depois a LF, ×2 (8 passos, 60 ms);
+//   (b) "sim": TiltForward, None, Backward, None (4 passos, 150 ms);
+//   (c) "não": TiltRight, None, Left, None ×2 (8 passos, 120 ms);
+//   (d) pulo (BodyUpDown, 307): foot de todas a 60 e a 45 ×2 (4 passos, 100 ms);
+//   (e) rebolado (BodyForward/Backward, 353-391, com metade do Dance_Angle para arrastar menos): todos os quadris hip0 +10, -10, +10, -10 e hip0 (5 passos, 80 ms).
+// Fica de fora da DEMO_Dance da Terasic o que pede muita carga a bordo: Rollover, MoveForward/Backward e Rotate.
+void dance(Builder& b) {
+    for (int k = 0; k < 2; ++k) {
+        b.begin(60); b.set(RF, KNEE, KNEE_UP);
+        b.begin(60); b.set(RF, KNEE, KNEE_DOWN);
+        b.begin(60); b.set(LF, KNEE, KNEE_UP);
+        b.begin(60); b.set(LF, KNEE, KNEE_DOWN);
+    }
+    tilt(b, M_TILT_F, 150); tilt(b, M_TILT_N, 150); tilt(b, M_TILT_B, 150); tilt(b, M_TILT_N, 150);
+    for (int k = 0; k < 2; ++k) {
+        tilt(b, M_TILT_R, 120); tilt(b, M_TILT_N, 120); tilt(b, M_TILT_L, 120); tilt(b, M_TILT_N, 120);
+    }
+    for (int k = 0; k < 2; ++k) {
+        b.begin(100); b.foot_all(60);
+        b.begin(100); b.foot_all(KNEE_DOWN);
+    }
+    static const int8_t wig[5] = {10, -10, 10, -10, 0};
+    for (int k = 0; k < 5; ++k) {
+        b.begin(80);
+        for (int leg = 0; leg < 6; ++leg) b.set(leg, HIP, hip0[leg] + wig[k]);
+    }
+}
+
 }  // namespace
 
 void Spider::lie_pose(float out[PwmBank::N]) {
@@ -261,6 +290,8 @@ int Spider::build(Motion m, Step* out, int apoio) {
             for (int leg = 0; leg < 6; ++leg) { b.set(leg, KNEE, k); b.set(leg, ANKLE_J, ANKLE); }
         }
         break;
+    case M_DANCE:
+        dance(b); break;
     case M_FORWARD:  gait_cycle(b, +1); break;
     case M_BACKWARD: gait_cycle(b, -1); break;
     case M_ROTATE_L: rotate_cycle(b, +1); break;

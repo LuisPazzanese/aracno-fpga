@@ -11,10 +11,11 @@ namespace aracno { namespace app {
 //   turn N  → levanta e gira N ciclos à esquerda
 //   esticar → só leva as 18 juntas a 0° (M_ZERO, pulso 1,5 ms) e segura parada; para encaixar os braços (horn)
 //   deitar  → leva a aranha à pose deitada (M_LIE: barriga no chão, joelhos 90°, tornozelos 45°), sem nunca erguer o corpo, e segura parada
+//   dancar  → levanta (M_STAND), dança uma vez (M_DANCE) e segura em pé
 // A política aprendida (S05) substitui esta classe; a interface é a mesma: next().
 class Demo {
 public:
-    enum Mode { STAND, WALK, TURN, ESTICAR, DEITAR };
+    enum Mode { STAND, WALK, TURN, ESTICAR, DEITAR, DANCAR };
     Demo(Mode m, int cycles, uint8_t speed) : mode_(m), cycles_left_(cycles), speed_(speed), stood_(false), cycle_pending_(false) {}
 
     // Devolve o comando desejado dado o estado do stepper.
@@ -30,11 +31,21 @@ public:
             if (sp.last_completed() != motor::M_LIE) c.action = LIE_REQUEST;   // tratado pelo main: dispara M_LIE
             return c;
         }
+        if (mode_ == DANCAR && sp.aborted()) { stood_ = false; stand_seen_ = false; return c; }   // tombo/trava: STOP; o main religa (wake) e só então levanta de novo
         if (!stood_) {
             // Só conta como "em pé" se o M_STAND terminou todos os passos (abort/segurança não contam).
-            if (sp.last_completed() == motor::M_STAND) stood_ = true;
+            // DANCAR exige ainda ter visto um M_STAND novo em curso: depois de um abort + wake o last_completed antigo não vale.
+            if (mode_ == DANCAR) {
+                if (sp.busy() && sp.current() == motor::M_STAND) stand_seen_ = true;
+                else if (!sp.busy() && stand_seen_ && sp.last_completed() == motor::M_STAND) stood_ = true;
+            } else if (sp.last_completed() == motor::M_STAND) stood_ = true;
             c.action = STAND_REQUEST;   // tratado pelo main: dispara M_STAND
             if (stood_) c.action = STOP;
+            return c;
+        }
+        if (mode_ == DANCAR) {
+            // Depois de em pé, pede o M_DANCE até ele concluir todos os passos (corte da segurança não conta); depois, STOP.
+            if (sp.last_completed() != motor::M_DANCE) c.action = DANCE_REQUEST;   // tratado pelo main: dispara M_DANCE
             return c;
         }
         // Um ciclo só conta quando o stepper realmente partiu (a segurança pode ter barrado).
@@ -50,6 +61,7 @@ public:
     bool done(const motor::Spider& sp) const {
         if (mode_ == ESTICAR) return sp.last_completed() == motor::M_ZERO && !sp.busy();
         if (mode_ == DEITAR) return sp.last_completed() == motor::M_LIE && !sp.busy();
+        if (mode_ == DANCAR) return stood_ && sp.last_completed() == motor::M_DANCE && !sp.busy();
         return stood_ && cycles_left_ == 0 && !sp.busy();
     }
     bool stood() const { return stood_; }
@@ -58,12 +70,14 @@ public:
     static const uint8_t STAND_REQUEST = 0xFE;
     static const uint8_t ZERO_REQUEST = 0xFD;   // idem, dispara M_ZERO (modo esticar)
     static const uint8_t LIE_REQUEST = 0xFC;    // idem, dispara M_LIE (modo deitar)
+    static const uint8_t DANCE_REQUEST = 0xF3;  // idem, dispara M_DANCE (modo dancar; só vale sem --mimica)
 
 private:
     Mode mode_;
     int cycles_left_;
     uint8_t speed_;
     bool stood_;
+    bool stand_seen_ = false;
     bool cycle_pending_;
 };
 

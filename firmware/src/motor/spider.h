@@ -35,6 +35,7 @@ enum Motion {
     M_WAVE_LF,      // igual a M_WAVE com a pata da frente esquerda; start(M_WAVE_LF, 1)
     M_LOWER_RF,     // descida da RF (par de M_LOWER_LF)
     M_LIE_DOWN,     // de pé → deitada: joelhos das 6 patas de 45° a 90° em passos de 5° com tornozelo 45 (o inverso do Standup; 9 passos); fim = pose do M_LIE
+    M_DANCE,        // dança (DEMO_Dance da Terasic sem rolar, marcha nem girar): stomps, "sim", "não", pulo, rebolado; parte e termina em pé; 29 passos
     N_MOTIONS
 };
 

@@ -31,6 +31,7 @@ public:
     static const uint8_t RAISE_R_REQUEST = 0xFA;   // M_RAISE_RF ×1
     static const uint8_t WAVE_REQUEST = 0xF9;      // M_WAVE ×1 (pata da frente DIREITA); os 3 balanços fazem parte do movimento
     static const uint8_t WAVE_L_REQUEST = 0xF5;    // M_WAVE_LF ×1 (pata da frente ESQUERDA)
+    static const uint8_t DANCE_REQUEST = 0xF4;     // M_DANCE ×1 (G_DANCA); termina com um aceno da pata esquerda (tchau)
     static const uint8_t LOWER_REQUEST = 0xF8;     // M_LOWER_RF ×1 (descida: baixa a RF, desfaz a inclinação e devolve a pata do meio)
     static const uint8_t LOWER_L_REQUEST = 0xF7;   // M_LOWER_LF ×1 (descida espelhada; usado com a pata esquerda no ar)
     static const uint8_t SLEEP_REQUEST = 0xF6;     // DEITANDO: o main dispara M_LIE_DOWN e, concluído, chama Spider::sleep()
@@ -43,7 +44,8 @@ public:
     explicit Mimica(uint8_t speed, bool costas = false, uint32_t sleep_after_ms = 0)
         : speed_(speed), costas_(costas), sleep_after_ms_(sleep_after_ms), state_(sleep_after_ms ? DORMINDO : ATIVA),
           stood_(false), stand_seen_(false), target_(net::G_NEUTRO), cand_(net::G_NEUTRO), prev_target_(net::G_NEUTRO), cand_n_(0), cand_seq_(0),
-          wave_armed_(true), wave_pending_lower_(false), pending_left_(false), wake_wave_(false), wake_left_(false), idle_ms_(0), idle_seq_(0),
+          wave_armed_(true), wave_pending_lower_(false), pending_left_(false), wake_wave_(false), wake_left_(false), dance_armed_(true),
+          after_dance_wave_(false), dance_seen_(false), idle_ms_(0), idle_seq_(0),
           have_time_(false), last_ms_(0), inflight_(motor::M_NONE), pose_(POSE_STAND) {}
 
     // now_ms: relógio do laço (ms); só serve ao contador de ausência (sleep_after_ms), então pode ficar 0 com sleep_after_ms = 0.
@@ -59,7 +61,7 @@ public:
             stood_ = false; stand_seen_ = false;
             target_ = net::G_NEUTRO; cand_n_ = 0;   // depois de um tombo, o gesto precisa ser visto de novo (3 pacotes novos)
             wave_pending_lower_ = false; pending_left_ = false; wave_armed_ = true; inflight_ = motor::M_NONE; prev_target_ = net::G_NEUTRO;
-            wake_wave_ = false; idle_ms_ = 0;
+            wake_wave_ = false; idle_ms_ = 0; after_dance_wave_ = false; dance_armed_ = true; dance_seen_ = false;
             if (sleep_after_ms_ && (state_ == ATIVA || state_ == DEITANDO)) state_ = ACORDANDO;
             return c;
         }
@@ -77,7 +79,7 @@ public:
                 state_ = DORMINDO;
                 target_ = net::G_NEUTRO; cand_ = net::G_NEUTRO; cand_n_ = 0;
                 wave_pending_lower_ = false; pending_left_ = false; wave_armed_ = true; inflight_ = motor::M_NONE; prev_target_ = net::G_NEUTRO;
-                wake_wave_ = false; stood_ = false; stand_seen_ = false;
+                wake_wave_ = false; stood_ = false; stand_seen_ = false; after_dance_wave_ = false; dance_armed_ = true; dance_seen_ = false;
                 return c;
             }
             c.action = SLEEP_REQUEST;
@@ -86,6 +88,7 @@ public:
 
         // 1c. o aceno do boot só vale se o link se mantém: link perdido durante o boot → cancela sem acenar
         if (wake_wave_ && !linked) wake_wave_ = false;
+        if (after_dance_wave_ && !linked) after_dance_wave_ = false;   // link perdido durante a dança: termina a dança, sem tchau
 
         if (!stood_) {
             if (sp.busy() && sp.current() == motor::M_STAND) stand_seen_ = true;
@@ -96,22 +99,26 @@ public:
 
         // 2. gesto estável (debounce por pacote novo)
         debounce(g, linked);
-        if (target_ != prev_target_) { prev_target_ = target_; wave_armed_ = true; }   // alvo mudou (inclusive oi ↔ oi_esq): acena de novo, com a pata do novo lado
+        if (target_ != prev_target_) { prev_target_ = target_; wave_armed_ = true; dance_armed_ = true; }   // alvo mudou (inclusive oi ↔ oi_esq): acena/dança de novo
 
         // 3. movimento em curso: repete o seu código (nunca STOP)
         if (sp.busy()) {
             motor::Motion cur = sp.current();
             if (cur == motor::M_RAISE_LF || cur == motor::M_RAISE_RF) inflight_ = cur;
             if ((cur == motor::M_WAVE || cur == motor::M_WAVE_LF) && !wave_pending_lower_) {
-                wave_pending_lower_ = true; wake_wave_ = false;
+                wave_pending_lower_ = true; wake_wave_ = false; after_dance_wave_ = false;
                 // desarma só se o alvo atual é o "oi" que gerou ESTE aceno; se a mão já trocou (alvo do outro lado), o novo gesto continua armado
                 wave_armed_ = !(is_oi(target_) && wave_left(target_) == (cur == motor::M_WAVE_LF));
                 if (cur == motor::M_WAVE_LF) pending_left_ = true;   // a LF fica no ar: o LOWER certo é o espelhado
             }
             if (cur == motor::M_LOWER_RF || cur == motor::M_LOWER_LF) { wave_pending_lower_ = false; pending_left_ = false; }
+            if (cur == motor::M_DANCE && !dance_seen_) {   // 1ª vez que vê a dança: tchau ao fim só com o link ok; desarma o gesto que a gerou (se ainda é o alvo)
+                dance_seen_ = true; after_dance_wave_ = linked; dance_armed_ = (target_ != net::G_DANCA);
+            }
             c.action = code_for(cur);
             return c;
         }
+        dance_seen_ = false;   // parado: a próxima dança é "a 1ª vez" de novo
         // Levantar cortado pela segurança antes do fim: a pata pode estar no ar sem a pose derivada saber → baixa.
         if (inflight_ != motor::M_NONE) {
             if (sp.last_completed() != inflight_) { wave_pending_lower_ = true; pending_left_ = (inflight_ == motor::M_RAISE_LF); }
@@ -125,6 +132,12 @@ public:
         // 4b. aceno do boot: ela acordou com o "oi" e já responde, mesmo que o alvo já não seja "oi" (uma vez; limpo quando o WAVE começa)
         if (wake_wave_ && pose_ == POSE_STAND) { c.action = wake_left_ ? WAVE_L_REQUEST : WAVE_REQUEST; return c; }
 
+        // 4c. tchau da dança (como a Terasic termina): só se a dança COMPLETOU e o link segue ok; cortada pela segurança → limpa sem acenar
+        if (after_dance_wave_ && pose_ == POSE_STAND) {
+            if (sp.last_completed() == motor::M_DANCE) { c.action = WAVE_L_REQUEST; return c; }
+            after_dance_wave_ = false;
+        }
+
         // 5. espelho
         Pose want = POSE_STAND;
         if (target_ == net::G_BRACO_DIR) want = costas_ ? POSE_RAISED_R : POSE_RAISED_L;
@@ -134,6 +147,8 @@ public:
         if (pose_ != POSE_STAND && want != pose_) { c.action = (pose_ == POSE_RAISED_L) ? LOWER_L_REQUEST : LOWER_REQUEST; return c; }
         // 7. em pé e o alvo é um braço → levanta a pata
         if (pose_ == POSE_STAND && want != POSE_STAND) { c.action = (want == POSE_RAISED_L) ? RAISE_L_REQUEST : RAISE_R_REQUEST; return c; }
+        // 7b. em pé e o alvo é a dança → dança uma vez por gesto (re-arma quando o alvo muda; desarmada ao ver o M_DANCE começar)
+        if (pose_ == POSE_STAND && target_ == net::G_DANCA && dance_armed_) { c.action = DANCE_REQUEST; return c; }
         // 8. em pé e o alvo é "oi" → acena uma vez por gesto (re-arma quando o alvo muda: neutro, outro gesto ou a outra mão)
         if (pose_ == POSE_STAND && is_oi(target_) && wave_armed_ && !wave_pending_lower_) { c.action = wave_left(target_) ? WAVE_L_REQUEST : WAVE_REQUEST; return c; }
         // 9. em pé, ocioso, sem pendência e sem pessoa há sleep_after_ms → deita (com a pata no ar, as regras 4/6 já baixaram: sem pessoa o alvo é neutro)
@@ -169,6 +184,7 @@ private:
         case motor::M_RAISE_RF:   return RAISE_R_REQUEST;
         case motor::M_WAVE:       return WAVE_REQUEST;
         case motor::M_WAVE_LF:    return WAVE_L_REQUEST;
+        case motor::M_DANCE:      return DANCE_REQUEST;
         case motor::M_LOWER_RF:   return LOWER_REQUEST;
         case motor::M_LOWER_LF:   return LOWER_L_REQUEST;
         case motor::M_LIE_DOWN:   return SLEEP_REQUEST;
@@ -218,7 +234,7 @@ private:
     uint8_t target_, cand_, prev_target_;
     int cand_n_;
     uint32_t cand_seq_;
-    bool wave_armed_, wave_pending_lower_, pending_left_, wake_wave_, wake_left_;
+    bool wave_armed_, wave_pending_lower_, pending_left_, wake_wave_, wake_left_, dance_armed_, after_dance_wave_, dance_seen_;
     uint32_t idle_ms_, idle_seq_;
     bool have_time_;
     uint32_t last_ms_;

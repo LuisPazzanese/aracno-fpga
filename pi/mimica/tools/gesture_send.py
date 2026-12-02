@@ -2,7 +2,7 @@
 """Envia gestos AJG1 à DE0 (S13) sem câmera, para o lab; mostra os status AJS1 recebidos.
 
 Uso: gesture_send.py --de0 10.0.0.2 [--port 5600] braco_dir:3 oi:2 oi_esq:2 neutro:2 sem_pessoa:20 ...
-Cada argumento é gesto:segundos (gesto = neutro | braco_esq | braco_dir | oi | oi_esq), enviado a 10 Hz com conf 90 e
+Cada argumento é gesto:segundos (gesto = neutro | braco_esq | braco_dir | oi | oi_esq | danca), enviado a 10 Hz com conf 90 e
 flags 1 (pessoa vista); `sem_pessoa:N` envia N s de pacotes sem pessoa (flags 0, gesto 0, conf 0: o Pi não vê ninguém;
 serve para o standby da aranha, que deita depois de --dorme-s sem pessoa). `seq` começa em 1. Só stdlib; roda no Pi ou no PC.
 
@@ -19,13 +19,13 @@ import struct
 import sys
 import time
 
-GESTURES = ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq"]   # índice = código de rede; oi = mão DIREITA acenando, oi_esq = mão ESQUERDA
+GESTURES = ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq", "danca"]   # índice = código de rede; oi = mão DIREITA acenando, oi_esq = mão ESQUERDA
 NO_PERSON = "sem_pessoa"   # não é um gesto: pacote sem pessoa (flags 0, gesto 0, conf 0)
 POSES = ["em_pe", "pata_esq_no_ar", "pata_dir_no_ar", "dormindo", "acordando", "deitando"]
 # Ordem de motor::Motion em firmware/src/motor/spider.h
 MOTIONS = ["M_NONE", "M_STAND", "M_FORWARD", "M_BACKWARD", "M_ROTATE_L", "M_ROTATE_R", "M_TILT_F", "M_TILT_B",
            "M_TILT_L", "M_TILT_R", "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE",
-           "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF", "M_LIE_DOWN"]
+           "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF", "M_LIE_DOWN", "M_DANCE"]
 STATUS_PORT = 5601
 PERIOD = 0.1   # 10 Hz
 

@@ -52,13 +52,13 @@ class TestMlp(unittest.TestCase):
 
     def test_dimensoes_do_projeto(self):
         rng = np.random.RandomState(0)
-        m = MlpClassifier(rng.randn(38, 32), np.zeros(32), rng.randn(32, 5), np.zeros(5),
-                          np.zeros(38), np.ones(38), ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq"])
+        m = MlpClassifier(rng.randn(38, 32), np.zeros(32), rng.randn(32, 6), np.zeros(6),
+                          np.zeros(38), np.ones(38), ["neutro", "braco_esq", "braco_dir", "oi", "oi_esq", "danca"])
         p = m.probabilities(rng.randn(38))
-        self.assertEqual(p.shape, (5,))
+        self.assertEqual(p.shape, (6,))
         self.assertAlmostEqual(float(p.sum()), 1.0)
         k, conf = m.predict(rng.randn(38))
-        self.assertTrue(0 <= k < 5 and 0 <= conf <= 100)
+        self.assertTrue(0 <= k < 6 and 0 <= conf <= 100)
 
 
 if __name__ == "__main__":

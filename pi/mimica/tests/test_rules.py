@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from mimica.rules import BRACO_DIR, BRACO_ESQ, NEUTRO, OI, OI_ESQ, classify_rules
+from mimica.rules import BRACO_DIR, BRACO_ESQ, NEUTRO, DANCA, OI, OI_ESQ, classify_rules
 from synth import S, make_lm
 
 
@@ -26,9 +26,26 @@ class TestRules(unittest.TestCase):
         self.assertEqual(classify_rules([make_lm(p15=(0.66, 0.25))])[0], BRACO_ESQ)
         self.assertAlmostEqual(0.30 - 0.20 * S, 0.26)
 
-    def test_ambos_levantados_vence_o_mais_alto(self):
-        self.assertEqual(classify_rules([make_lm(p15=(0.66, 0.10), p16=(0.34, 0.05))])[0], BRACO_DIR)
-        self.assertEqual(classify_rules([make_lm(p15=(0.66, 0.05), p16=(0.34, 0.10))])[0], BRACO_ESQ)
+    def test_dois_bracos_parados_e_danca(self):
+        self.assertEqual(classify_rules([make_lm(p15=(0.66, 0.10), p16=(0.34, 0.05))] * 10), (DANCA, 90))
+        self.assertEqual(classify_rules([make_lm(p15=(0.66, 0.05), p16=(0.34, 0.10))] * 10), (DANCA, 90))
+
+    def test_so_um_braco_nao_e_danca(self):
+        self.assertEqual(classify_rules([make_lm(p15=(0.66, 0.10), p16=(0.34, 0.27))] * 10)[0], BRACO_ESQ)
+        self.assertEqual(classify_rules([make_lm(p16=(0.34, 0.10))] * 10)[0], BRACO_DIR)
+
+    def test_dois_levantados_mas_um_acenando_vale_o_aceno(self):
+        mexe = lambda k: 0.05 if k % 2 else -0.05
+        esq = [make_lm(p15=(0.66 + mexe(k), 0.10), p16=(0.34, 0.10)) for k in range(10)]
+        dir_ = [make_lm(p15=(0.66, 0.10), p16=(0.34 + mexe(k), 0.10)) for k in range(10)]
+        self.assertEqual(classify_rules(esq)[0], OI_ESQ)
+        self.assertEqual(classify_rules(dir_)[0], OI)
+
+    def test_dois_levantados_um_com_aceno_fraco_e_neutro_nao_danca(self):
+        # direita mexe 0.25*s (nem parada nem aceno): sobra só a esquerda levantada
+        mexe = lambda k: 0.025 if k % 2 else -0.025
+        janela = [make_lm(p15=(0.66, 0.10), p16=(0.34 + mexe(k), 0.10)) for k in range(10)]
+        self.assertEqual(classify_rules(janela)[0], BRACO_ESQ)
 
     def test_pulso_pouco_visivel_e_ignorado(self):
         self.assertEqual(classify_rules([make_lm(p15=(0.66, 0.10, 0.4))])[0], NEUTRO)

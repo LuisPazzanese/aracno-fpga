@@ -61,21 +61,21 @@ static void link_tests() {
     link.poll(110);
     CHECK(link.rx() == 1 && link.drops() == 3 && link.last().seq == 5, "magic errado, 11 B e 13 B ignorados e contados");
 
-    // gesto fora de 0..4 (G_OI_ESQ é o último válido) vira neutro; o 4 passa (testado no seq 7 abaixo)
-    make_pkt(b, "AJG1", 6, 5, 80, 1);
+    // gesto fora de 0..5 (G_DANCA é o último válido) vira neutro; o 5 passa (testado no seq 7 abaixo)
+    make_pkt(b, "AJG1", 6, 6, 80, 1);
     peer.send_to(lo, PORT, b, 12);
     link.poll(120);
-    CHECK(link.last().seq == 6 && link.last().gesture == net::G_NEUTRO, "gesto > 4 vira G_NEUTRO");
+    CHECK(link.last().seq == 6 && link.last().gesture == net::G_NEUTRO, "gesto > 5 vira G_NEUTRO");
 
     // seq 7 aceito; 6 (atrasado) e 7 (repetido) descartados
     uint32_t d0 = link.drops();
-    make_pkt(b, "AJG1", 7, net::G_OI_ESQ, 90, 1); peer.send_to(lo, PORT, b, 12);
+    make_pkt(b, "AJG1", 7, net::G_DANCA, 90, 1); peer.send_to(lo, PORT, b, 12);
     link.poll(140);
-    CHECK(link.last().seq == 7 && link.last().gesture == net::G_OI_ESQ, "seq 7 aceito");
+    CHECK(link.last().seq == 7 && link.last().gesture == net::G_DANCA, "seq 7 aceito");
     make_pkt(b, "AJG1", 6, net::G_BRACO_ESQ, 90, 1); peer.send_to(lo, PORT, b, 12);
     make_pkt(b, "AJG1", 7, net::G_BRACO_ESQ, 90, 1); peer.send_to(lo, PORT, b, 12);
     link.poll(150);
-    CHECK(link.last().seq == 7 && link.last().gesture == net::G_OI_ESQ && link.drops() == d0 + 2, "seq 6 e 7 repetidos descartados");
+    CHECK(link.last().seq == 7 && link.last().gesture == net::G_DANCA && link.drops() == d0 + 2, "seq 6 e 7 repetidos descartados");
 
     // reinício curto do emissor (seq 1 logo após 7, link ainda ativo): descartado como atrasado (d = -6)
     make_pkt(b, "AJG1", 1, net::G_BRACO_ESQ, 90, 1); peer.send_to(lo, PORT, b, 12);
@@ -178,6 +178,7 @@ struct Rig {
             case Mimica::RAISE_R_REQUEST: started(M_RAISE_RF, 1); break;
             case Mimica::WAVE_REQUEST:    started(M_WAVE, 1); break;
             case Mimica::WAVE_L_REQUEST:  started(M_WAVE_LF, 1); break;
+            case Mimica::DANCE_REQUEST:   started(M_DANCE, 1); break;
             case Mimica::LOWER_REQUEST:   started(M_LOWER_RF, 1); break;
             case Mimica::LOWER_L_REQUEST: started(M_LOWER_LF, 1); break;
             case Mimica::SLEEP_REQUEST:   // main: M_LIE_DOWN com o stepper ocioso; concluído, Spider::sleep()
@@ -949,12 +950,144 @@ static void oi_side_tests() {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// (e) Dança: G_DANCA → M_DANCE → tchau (WAVE_L) → LOWER_L; só acordada; link perdido / corte da segurança sem tchau
+
+static void dance_tests() {
+    // --- acordada: danca ×3 → DANCE_REQUEST (0xF4 durante os 29 passos, pose AJS1 0), depois tchau (M_WAVE_LF) e LOWER_L; o gesto mantido não repete
+    {
+        Rig r; r.stand_up();
+        CHECK(r.send(net::G_DANCA) == STOP && r.send(net::G_DANCA) == STOP, "danca: 2 pacotes ainda nada");
+        CHECK(r.send(net::G_DANCA) == Mimica::DANCE_REQUEST, "danca ×3 → DANCE_REQUEST (0xF4)");
+        CHECK(r.sp.busy() && r.sp.current() == M_DANCE && r.sp.step_count() == 29, "M_DANCE disparado (29 passos)");
+        bool pose0 = true;
+        for (int k = 0; r.sp.busy() && k < 800; ++k) {
+            uint8_t c = r.cycle();
+            if (r.sp.busy() && (c != Mimica::DANCE_REQUEST || r.m.pose() != Mimica::POSE_STAND)) pose0 = false;
+        }
+        CHECK(pose0, "durante a dança o código é sempre 0xF4 (nunca STOP) e a pose AJS1 segue 0");
+        CHECK(r.sp.last_completed() == M_DANCE, "a dança completou");
+        CHECK(r.cycle() == Mimica::WAVE_L_REQUEST && r.sp.current() == M_WAVE_LF, "termina com tchau: WAVE_L_REQUEST (M_WAVE_LF)");
+        r.run_busy_expect(Mimica::WAVE_L_REQUEST, "tchau busy");
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "depois do tchau: LOWER_L_REQUEST");
+        r.run_busy_expect(Mimica::LOWER_L_REQUEST, "LOWER_LF busy");
+        r.send_n(net::G_DANCA, 40);
+        r.idle();
+        CHECK(r.norder == 4 && r.order[1] == M_DANCE && r.order[2] == M_WAVE_LF && r.order[3] == M_LOWER_LF && r.starts[M_DANCE] == 1,
+              "ordem: STAND, DANCE, WAVE_LF, LOWER_LF; danca mantida não repete");
+        // soltar e dançar de novo
+        r.send_n(net::G_NEUTRO, 3, 0, 0);
+        CHECK(r.send_n(net::G_DANCA, 3) == Mimica::DANCE_REQUEST && r.starts[M_DANCE] == 2, "danca de novo depois de soltar");
+        r.run_busy_expect(Mimica::DANCE_REQUEST, "2ª dança busy");
+        CHECK(r.cycle() == Mimica::WAVE_L_REQUEST && r.sp.current() == M_WAVE_LF && r.starts[M_WAVE_LF] == 2, "2ª dança: tchau (M_WAVE_LF)");
+        r.run_busy_expect(Mimica::WAVE_L_REQUEST, "2º tchau busy");
+        CHECK(r.cycle() == Mimica::LOWER_L_REQUEST, "e LOWER_L");
+        r.run_busy_expect(Mimica::LOWER_L_REQUEST, "LOWER_LF busy");
+        r.send_n(net::G_DANCA, 40);   // danca mantida: nem dança nem tchau de novo
+        r.idle();
+        CHECK(r.starts[M_DANCE] == 2 && r.starts[M_WAVE_LF] == 2, "danca mantida depois da 2ª: sem 3ª dança e sem tchau extra");
+    }
+    // --- --costas: o tchau continua com a pata ESQUERDA (WAVE_L_REQUEST)
+    {
+        Rig r(true); r.stand_up();
+        CHECK(r.send_n(net::G_DANCA, 3) == Mimica::DANCE_REQUEST, "costas: danca");
+        r.run_busy_expect(Mimica::DANCE_REQUEST, "costas: dança busy");
+        CHECK(r.cycle() == Mimica::WAVE_L_REQUEST && r.sp.current() == M_WAVE_LF, "costas: tchau com M_WAVE_LF");
+        r.idle();
+    }
+    // --- dormindo: danca é ignorada (não acorda)
+    {
+        Rig r(false, SL);
+        bool woke = false;
+        for (int i = 0; i < 20; ++i) if (r.send(net::G_DANCA) != STOP) woke = true;
+        CHECK(!woke && r.m.state() == Mimica::DORMINDO && r.norder == 0 && r.sp.asleep() && servos_off(r), "dormindo: danca ignorada, nada dispara, servos soltos");
+        // e depois de acordar com o oi, a danca funciona
+        CHECK(r.send_n(net::G_OI_ESQ, 3) == Mimica::STAND_REQUEST, "oi acorda");
+    }
+    // --- danca pedida durante um aceno: espera o aceno e o LOWER, depois dança e acena o tchau
+    {
+        Rig r; r.stand_up();
+        r.send_n(net::G_OI_ESQ, 3);
+        for (int i = 0; i < 8; ++i) r.cycle();
+        CHECK(r.send_n(net::G_DANCA, 3) == Mimica::WAVE_REQUEST && r.sp.current() == M_WAVE, "durante o aceno o código segue 0xF9");
+        r.run_busy_expect(Mimica::WAVE_REQUEST, "WAVE busy");
+        CHECK(r.cycle() == Mimica::LOWER_REQUEST, "primeiro LOWER");
+        r.run_busy_expect(Mimica::LOWER_REQUEST, "LOWER busy");
+        CHECK(r.cycle() == Mimica::DANCE_REQUEST && r.sp.current() == M_DANCE, "só depois a dança");
+        r.run_busy_expect(Mimica::DANCE_REQUEST, "dança busy");
+        r.cycle(); r.idle();   // tchau
+        r.cycle(); r.idle();   // LOWER_L
+        CHECK(r.norder >= 6 && r.order[r.norder - 5] == M_WAVE && r.order[r.norder - 4] == M_LOWER_RF && r.order[r.norder - 3] == M_DANCE &&
+              r.order[r.norder - 2] == M_WAVE_LF && r.order[r.norder - 1] == M_LOWER_LF, "ordem: WAVE, LOWER_RF, DANCE, WAVE_LF (tchau), LOWER_LF");
+    }
+    // --- pata levantada: baixa antes de dançar
+    {
+        Rig r; r.stand_up();
+        r.send_n(net::G_BRACO_DIR, 3); r.idle(); r.cycle();
+        CHECK(r.m.pose() == Mimica::POSE_RAISED_L, "pré: pose L");
+        r.send(net::G_DANCA); r.send(net::G_DANCA);
+        CHECK(r.send(net::G_DANCA) == Mimica::LOWER_L_REQUEST, "pata no ar: LOWER_L primeiro");
+        r.run_busy_expect(Mimica::LOWER_L_REQUEST, "LOWER busy");
+        CHECK(r.cycle() == Mimica::DANCE_REQUEST, "e então a dança");
+        r.idle();
+    }
+    // --- link perdido durante a dança: termina a dança, sem tchau
+    {
+        Rig r; r.stand_up();
+        r.send_n(net::G_DANCA, 3);
+        for (int i = 0; i < 10; ++i) r.cycle();
+        r.linked = false;
+        r.run_busy_expect(Mimica::DANCE_REQUEST, "dança busy com link perdido");
+        CHECK(r.sp.last_completed() == M_DANCE, "a dança terminou apesar do link perdido");
+        CHECK(r.cycle() == STOP && r.starts[M_WAVE_LF] == 0, "link perdido: sem tchau");
+        r.idle();
+        r.linked = true;
+        for (int i = 0; i < 20; ++i) r.cycle();
+        CHECK(r.starts[M_WAVE_LF] == 0 && r.starts[M_DANCE] == 1, "link volta com o pacote velho: nada");
+    }
+    // --- dança cortada pela segurança: sem tchau
+    {
+        Rig r; r.stand_up();
+        r.send_n(net::G_DANCA, 3);
+        for (int i = 0; i < 10; ++i) r.cycle();
+        r.sp.stop_after_step();
+        r.idle();
+        CHECK(r.sp.last_completed() == M_STAND, "dança cortada não conta como concluída");
+        CHECK(r.cycle() == STOP && r.starts[M_WAVE_LF] == 0, "dança cortada: sem tchau");
+    }
+}
+
+// --demo dancar: depois de um abort no meio da dança + wake, só dança de novo depois de um M_STAND novo (senão o M_DANCE partiria da pose errada)
+static void demo_dancar_tests() {
+    Rig r;
+    app::Demo d(app::Demo::DANCAR, 0, 30);
+    auto step = [&]() -> uint8_t {
+        Cmd c = d.next(r.sp);
+        if (r.sp.aborted()) r.sp.wake();
+        else if (c.action == app::Demo::STAND_REQUEST && r.sp.current() != M_STAND) r.started(M_STAND, 1);
+        else if (c.action == app::Demo::DANCE_REQUEST && r.sp.current() != M_DANCE) r.started(M_DANCE, 1);
+        r.regs.settle(); r.t += 20; r.sp.tick(r.t);
+        return c.action;
+    };
+    int k = 0;
+    while (!(r.sp.busy() && r.sp.current() == M_DANCE && r.sp.step_index() >= 5) && k++ < 4000) step();
+    CHECK(r.sp.busy() && r.sp.current() == M_DANCE && r.norder == 2 && r.order[0] == M_STAND && r.order[1] == M_DANCE, "demo dancar: STAND e depois DANCE");
+    r.sp.abort_now();
+    uint8_t first = STOP;
+    for (k = 0; (r.sp.aborted() || !r.sp.busy()) && k < 400; ++k) { uint8_t c = step(); if (!r.sp.aborted() && first == STOP && c != STOP) first = c; }
+    CHECK(first == app::Demo::STAND_REQUEST && r.order[r.norder - 1] == M_STAND, "depois do abort + wake: levanta de novo (STAND_REQUEST), não dança direto");
+    for (k = 0; !d.done(r.sp) && k < 6000; ++k) step();
+    CHECK(d.done(r.sp) && r.norder == 4 && r.order[2] == M_STAND && r.order[3] == M_DANCE, "e só então dança: STAND, DANCE, (abort), STAND, DANCE");
+}
+
 int main() {
     link_tests();
     mimica_tests();
     costas_tests();
     standby_tests();
     oi_side_tests();
+    dance_tests();
+    demo_dancar_tests();
     if (fails) { std::printf("mimica: %d falhas\n", fails); return 1; }
     std::printf("mimica: 0 falhas\n");
     return 0;

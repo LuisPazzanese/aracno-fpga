@@ -1,6 +1,6 @@
 // aracno — laço de controle do HPS (S03).
 //   sensores → cérebro (demo/política) → segurança → servos, a 50 Hz, com watchdog e log.
-// Uso: aracno [--demo stand|walk N|turn N|esticar|deitar | --policy] [--sensors 0xMASK | --no-sensors] [--no-watchdog]
+// Uso: aracno [--demo stand|walk N|turn N|esticar|deitar|dancar | --policy] [--sensors 0xMASK | --no-sensors] [--no-watchdog]
 //             [--speed S] [--apoio N] [--log ARQ] [--hz H] [--max-s S]   (--hz aceita 20..200: o watchdog da medula, 100 ms, exige >= 20 Hz; fora da faixa volta a 50)
 //   --apoio N (1..3, padrão 2): nível do "balanço" antes de erguer uma pata da frente (M_RAISE_x/M_WAVE*): as 5 patas de apoio descem a foot 55 (corpo mais baixo) e o canto de trás do outro lado +8°/12°/16° (a metade nas patas MO e BX). Vale em todo modo.
 //   --policy: levanta (M_STAND) e depois entrega o comando à política aprendida (brain/weights.h).
@@ -67,7 +67,7 @@ motor::Motion motion_for(uint8_t action) {
 // Nomes de motor::Motion na ordem do enum (log da mímica; a ordem é conferida pelo static_assert abaixo).
 const char* const MOTION_NAMES[] = {
     "M_NONE", "M_STAND", "M_FORWARD", "M_BACKWARD", "M_ROTATE_L", "M_ROTATE_R", "M_TILT_F", "M_TILT_B", "M_TILT_L", "M_TILT_R",
-    "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE", "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF", "M_LIE_DOWN"};
+    "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE", "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF", "M_LIE_DOWN", "M_DANCE"};
 static_assert(sizeof MOTION_NAMES / sizeof MOTION_NAMES[0] == motor::N_MOTIONS, "MOTION_NAMES fora de sincronia com motor::Motion");
 
 struct Hist {   // histograma do período do laço: faixas de 250 us até 50 ms, + estouro
@@ -98,6 +98,7 @@ int main(int argc, char** argv) {
             if (!std::strcmp(m, "stand")) mode = app::Demo::STAND;
             else if (!std::strcmp(m, "esticar")) mode = app::Demo::ESTICAR;
             else if (!std::strcmp(m, "deitar")) mode = app::Demo::DEITAR;
+            else if (!std::strcmp(m, "dancar")) mode = app::Demo::DANCAR;
             else if (!std::strcmp(m, "walk")) { mode = app::Demo::WALK; cycles = (i + 1 < argc) ? std::atoi(argv[++i]) : 1; }
             else if (!std::strcmp(m, "turn")) { mode = app::Demo::TURN; cycles = (i + 1 < argc) ? std::atoi(argv[++i]) : 1; }
         } else if (!std::strcmp(argv[i], "--policy")) { use_policy = true; mode = app::Demo::STAND; }
@@ -155,6 +156,7 @@ int main(int argc, char** argv) {
     if (hz < 20 || hz > 200) hz = 50;
     if (mode == app::Demo::STAND && max_s == 0 && !use_mimica) max_s = 30;   // --mimica não tem limite de tempo: Ctrl-C ou --max-s
     if (mode == app::Demo::DEITAR && max_s == 0) max_s = 30;
+    if (mode == app::Demo::DANCAR && max_s == 0) max_s = 60;   // levanta, dança uma vez e segura em pé até 60 s ou Ctrl-C
     if (mode == app::Demo::ESTICAR && max_s == 0) max_s = 300;   // encaixe dos braços: segura até 5 min ou Ctrl-C
     const uint64_t period_us = 1000000u / static_cast<uint64_t>(hz);
 
@@ -294,6 +296,7 @@ int main(int argc, char** argv) {
         bool want_stand = desired.action == app::Demo::STAND_REQUEST;
         bool want_zero = desired.action == app::Demo::ZERO_REQUEST;
         bool want_lie = desired.action == app::Demo::LIE_REQUEST;
+        bool want_dance_demo = !use_mimica && desired.action == app::Demo::DANCE_REQUEST;
         // Pedidos da mímica (só existem com --mimica): nenhum é marcha.
         bool want_raise_l = use_mimica && desired.action == app::Mimica::RAISE_L_REQUEST;
         bool want_raise_r = use_mimica && desired.action == app::Mimica::RAISE_R_REQUEST;
@@ -302,10 +305,11 @@ int main(int argc, char** argv) {
         bool want_lower = use_mimica && desired.action == app::Mimica::LOWER_REQUEST;
         bool want_lower_l = use_mimica && desired.action == app::Mimica::LOWER_L_REQUEST;
         bool want_sleep = use_mimica && desired.action == app::Mimica::SLEEP_REQUEST;
-        bool want_mimica = want_raise_l || want_raise_r || want_wave || want_wave_l || want_lower || want_lower_l || want_sleep;
+        bool want_dance = use_mimica && desired.action == app::Mimica::DANCE_REQUEST;
+        bool want_mimica = want_raise_l || want_raise_r || want_wave || want_wave_l || want_lower || want_lower_l || want_sleep || want_dance;
         Cmd probe = desired;
         // levantar/esticar/deitar/gesto da mímica (inclusive deitar para dormir) = movimento no lugar para a segurança
-        if (want_stand || want_zero || want_lie || want_mimica) { probe.action = CROUCH; }
+        if (want_stand || want_zero || want_lie || want_dance_demo || want_mimica) { probe.action = CROUCH; }
 
         // 3. segurança
         safety::Verdict v = safety.filter(obs, probe);
@@ -331,6 +335,8 @@ int main(int argc, char** argv) {
             if (!spider.busy() && spider.current() != motor::M_ZERO) spider.start(motor::M_ZERO, 1, now_ms);
         } else if (want_lie && v.cmd.action == CROUCH) {
             if (!spider.busy() && spider.current() != motor::M_LIE) spider.start(motor::M_LIE, 1, now_ms);
+        } else if (want_dance_demo && v.cmd.action == CROUCH) {
+            if (!spider.busy() && spider.current() != motor::M_DANCE) spider.start(motor::M_DANCE, 1, now_ms);
         } else if (want_sleep && v.cmd.action == CROUCH) {
             // DEITANDO: primeiro M_LIE_DOWN (só com o stepper ocioso); concluído, solta os servos (Spider::sleep) e o cérebro passa a DORMINDO.
             if (!spider.busy()) {
@@ -343,7 +349,7 @@ int main(int argc, char** argv) {
             }
         } else if (want_mimica && v.cmd.action == CROUCH) {
             // Só com o stepper ocioso (durante um movimento o pedido é ignorado: nunca STOP no meio do M_WAVE ou do M_WAVE_LF; baixa com M_LOWER_RF após M_WAVE ou com M_LOWER_LF após M_WAVE_LF).
-            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? motor::M_WAVE : want_wave_l ? motor::M_WAVE_LF : want_lower_l ? motor::M_LOWER_LF : motor::M_LOWER_RF;
+            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? motor::M_WAVE : want_wave_l ? motor::M_WAVE_LF : want_dance ? motor::M_DANCE : want_lower_l ? motor::M_LOWER_LF : motor::M_LOWER_RF;
             if (!spider.busy() && spider.start(mm, 1, now_ms)) std::printf("mimica: start %s t=%u\n", MOTION_NAMES[mm], now_ms);
         } else {
             motor::Motion m = motion_for(v.cmd.action);
@@ -388,6 +394,8 @@ int main(int argc, char** argv) {
                 if (!stood_msg) { std::printf("esticada: 18 juntas em 0° (1,5 ms); segurando — encaixe os braços; Ctrl-C solta os servos\n"); stood_msg = true; }
             } else if (mode == app::Demo::DEITAR) {    // segura deitada até --max-s (padrão 30 s) ou Ctrl-C
                 if (!stood_msg) { std::printf("deitada: barriga no chão (joelhos 90°, tornozelos 45°); segurando até --max-s ou Ctrl-C\n"); stood_msg = true; }
+            } else if (mode == app::Demo::DANCAR) {    // segura em pé até --max-s (padrão 60 s) ou Ctrl-C
+                if (!stood_msg) { std::printf("dancou; em pé, segurando posicao até --max-s ou Ctrl-C\n"); stood_msg = true; }
             } else { std::printf("demo concluída\n"); break; }
         }
         if (t_end && now_us >= t_end) { std::printf("tempo máximo atingido\n"); break; }
