@@ -21,7 +21,8 @@ namespace {
 struct Builder {
     Step* out;
     int n;
-    Builder(Step* o) : out(o), n(0) {}
+    int d;   // transferência de peso (Spider::set_apoio 1..3): 0, 10, 20 (ver shift_weight)
+    Builder(Step* o, int apoio) : out(o), n(0), d((apoio - 1) * 10) {}
     Step& cur() { return out[n - 1]; }
     void begin(uint16_t pause = 0) {
         if (n >= Spider::MAX_STEPS) return;
@@ -118,11 +119,10 @@ void fold_pose(Builder& b) {
 }
 
 // CSpider::Reset: pares de pernas (i, 5-i): joelho 60 + quadril base + tornozelo 45; depois joelho 45.
-// left_first = Reset espelhado (pares trocados de lado: (LF,RB), (LM,RM), (LB,RF)): a perna LF desce no 1º par.
-void reset_pose(Builder& b, bool left_first = false) {
+// (M_SLEEP_POSE; usado pela marcha e pelos demos. A mímica baixa com lower_front, não com o Reset.)
+void reset_pose(Builder& b) {
     for (int k = 0; k < 3; ++k) {
-        int i = left_first ? 3 + k : k;
-        int j = left_first ? 2 - k : 5 - k;
+        int i = k, j = 5 - k;
         b.begin();
         b.set(i, KNEE, KNEE_UP); b.set(j, KNEE, KNEE_UP);
         b.set(i, HIP, hip0[i]);  b.set(j, HIP, hip0[j]);
@@ -141,18 +141,91 @@ void leg_check(Builder& b) {
     }
 }
 
-// CSpider::ByeBye passos 1-2: afasta os quadris de trás/meio e firma os 4 apoios (LM, LB, RM, RB).
-void wave_prep(Builder& b) {
-    b.begin(); b.set(LB, HIP, HIP_B - 20); b.set(RB, HIP, HIP_B - 20);
-               b.set(LM, HIP, HIP_M + 20); b.set(RM, HIP, HIP_M + 20);
-    b.begin(); b.foot(LM, KNEE_DOWN); b.foot(LB, KNEE_DOWN + DANCE);
-               b.foot(RM, KNEE_DOWN); b.foot(RB, KNEE_DOWN + DANCE);
+// Pernas relativas à pata da frente X que sobe (RF ou LF): O = a outra da frente; M = do meio, B = de trás; ...X do lado de X, ...O do outro.
+struct Side { int x, mx, bx, o, mo, bo; };
+Side side_of(int x) {
+    int ob = (x == RF) ? LF : RF;
+    Side s = {x, x + 1, x + 2, ob, ob + 1, ob + 2};
+    return s;
 }
 
-// CSpider::ByeBye passos 3-4: joelho a 60 e tornozelo a -45 (Ankle_Base - 90) da pata da frente.
+// Uma pata de apoio é reposicionada sem arrastar e pousa NO PLANO das outras (foot = KNEE_DOWN = ANKLE): 3 passos de 150 ms
+// (corrente assenta), cada um mexendo numa junta só — (a) joelho a KNEE_UP com o quadril parado, (b) quadril no alvo com o pé
+// fora do chão, (c) joelho KNEE_DOWN com tornozelo ANKLE. As outras 5 apoiam todo o tempo e têm o mesmo foot.
+void shift_leg(Builder& b, int leg, int hip) {
+    b.begin(150); b.set(leg, KNEE, KNEE_UP);
+    b.begin(150); b.set(leg, HIP, hip);
+    b.begin(150); b.set(leg, ANKLE_J, ANKLE); b.set(leg, KNEE, KNEE_DOWN);
+}
+
+// Inclinação do corpo com as 6 patas no chão (como o Tilt de CSpider e o passo 2 do ByeBye): foot das de trás e das do meio/O.
+void tilt_shift(Builder& b, const Side& s, int back_foot, int mid_foot) {
+    b.begin(150);
+    b.foot(s.bx, back_foot); b.foot(s.bo, back_foot);
+    b.foot(s.mx, mid_foot);  b.foot(s.mo, mid_foot);  b.foot(s.o, mid_foot);
+}
+
+// Transferência de peso ANTES de tirar a pata da frente X do chão (a Terasic, em CSpider::ByeBye passos 1-2, move 4 patas / 8 servos de
+// uma vez; aqui é UMA pata por vez, na ordem BX, BO, MX, MO, O). Em três fases, 18 passos:
+//   1. reposicionar os quadris (shift_leg, 15 passos), sempre pousando em foot 45, no plano das outras patas:
+//        BX, BO (trás): quadril HIP_B − 20 (pés de trás para baixo do corpo, como a Terasic);
+//        MX, MO (meio): quadril HIP_M + 20 (Terasic);
+//        O (outra da frente): quadril HIP_F − d/2 (um pouco à frente, alarga o apoio).
+//   2. com as 6 no chão, inclinar em 2 incrementos (metade e total, 150 ms; tilt_shift): foot das de trás = KNEE_DOWN + DANCE + d
+//      (Terasic 65; foot maior = pé mais alto em relação ao corpo = traseira mais baixa), foot do meio e da O = KNEE_DOWN + d/2.
+// Antes de tudo, um passo que re-nivela as 5 de apoio em foot(KNEE_DOWN) nos quadris atuais (sem efeito a partir da pose em pé; fecha o caso de um
+// M_LOWER_* cortado antes do seu re-nivelamento e um novo RAISE partindo de foot 65+d: as patas só sobem de foot 45). 18 passos no total.
+// d = 0/10/20 (Spider::set_apoio 1..3). Nível 1 = ângulos da Terasic, mas em sequência.
+// Convenções (conferidas em hip0, no Tilt e no CROUCH_FOOT): quadril negativo = para a frente, positivo = para trás [INFERÊNCIA pelas bases
+// F −20, M 0, B +20]; joelho/foot 45 = em pé, maior = corpo mais baixo (90 = barriga no chão); KNEE_UP (60) com o tornozelo a 45 tira o pé do chão.
+void shift_weight(Builder& b, int x) {
+    const Side s = side_of(x);
+    const int d = b.d;
+    tilt_shift(b, s, KNEE_DOWN, KNEE_DOWN);   // re-nivela
+    shift_leg(b, s.bx, HIP_B - 20);
+    shift_leg(b, s.bo, HIP_B - 20);
+    shift_leg(b, s.mx, HIP_M + 20);
+    shift_leg(b, s.mo, HIP_M + 20);
+    shift_leg(b, s.o,  HIP_F - d / 2);
+    const int back = DANCE + d, mid = d / 2;   // deslocamento total do foot em relação a KNEE_DOWN
+    tilt_shift(b, s, KNEE_DOWN + back / 2, KNEE_DOWN + mid / 2);
+    tilt_shift(b, s, KNEE_DOWN + back,     KNEE_DOWN + mid);
+}
+
+// CSpider::ByeBye passos 3-4: joelho a 60 e tornozelo a -45 (Ankle_Base - 90) da pata da frente; devagar (200 ms por passo).
 void raise_front(Builder& b, int leg) {
-    b.begin(); b.set(leg, KNEE, KNEE_UP);
-    b.begin(); b.set(leg, ANKLE_J, ANKLE - 90);
+    b.begin(200); b.set(leg, KNEE, KNEE_UP);
+    b.begin(200); b.set(leg, ANKLE_J, ANKLE - 90);
+}
+
+// CSpider::ByeBye passos 5-6, 3 vezes: quadril de X a HIP_F + 20 (0°) e de volta a HIP_F (−20); amplitude 20° (a Terasic usa +10/−30).
+void wave_swings(Builder& b, int leg) {
+    for (int k = 0; k < 3; ++k) {
+        b.begin(); b.set(leg, HIP, HIP_F + 20);
+        b.begin(); b.set(leg, HIP, HIP_F);
+    }
+}
+
+// Descida gentil (sem equivalente na Terasic; o Reset move 2 patas por vez e foi onde a SMK cortou), 18 passos:
+//   1. a pata X desce no lugar, uma junta por vez: quadril na base (ainda no ar; no-op depois de M_WAVE, que termina em HIP_F, mas
+//      necessário se o aceno foi cortado), depois tornozelo ANKLE e joelho KNEE_DOWN;
+//   2. um passo que devolve as 5 de apoio a foot(KNEE_DOWN) nos quadris atuais (re-nivela: 6 no chão, como o M_TILT_N). Sem ele o
+//      "KNEE_UP" de uma pata de trás (65+d → 60) estenderia a perna em vez de erguê-la;
+//   3. cada apoio, um por vez (O, MO, MX, BO, BX): joelho KNEE_UP, quadril na base com o pé fora do chão, joelho KNEE_DOWN + ANKLE.
+// Fim = pose em pé do reset_pose nas 18 juntas.
+void lower_front(Builder& b, int x) {
+    const Side s = side_of(x);
+    b.begin(200); b.set(x, HIP, hip0[x]);
+    b.begin(200); b.set(x, ANKLE_J, ANKLE); b.set(x, KNEE, KNEE_DOWN);
+    const int order[5] = {s.o, s.mo, s.mx, s.bo, s.bx};
+    b.begin(150);
+    for (int i = 0; i < 5; ++i) b.foot(order[i], KNEE_DOWN);
+    for (int i = 0; i < 5; ++i) {
+        int leg = order[i];
+        b.begin(150); b.set(leg, KNEE, KNEE_UP);
+        b.begin(150); b.set(leg, HIP, hip0[leg]);
+        b.begin(150); b.set(leg, ANKLE_J, ANKLE); b.set(leg, KNEE, KNEE_DOWN);
+    }
 }
 
 }  // namespace
@@ -162,8 +235,10 @@ void Spider::lie_pose(float out[PwmBank::N]) {
         for (int joint = 0; joint < 3; ++joint) out[mot(leg, joint)] = static_cast<float>(lie_deg(leg, joint));
 }
 
-int Spider::build(Motion m, Step* out) {
-    Builder b(out);
+int Spider::build(Motion m, Step* out, int apoio) {
+    if (apoio < 1) apoio = 1;
+    if (apoio > 3) apoio = 3;
+    Builder b(out, apoio);
     switch (m) {
     case M_STAND: {
         // Deriva do Init + Standup + Reset de CSpider.cpp, com o Init a 0° trocado por dobrar até a pose deitada (ver fold_pose):
@@ -203,24 +278,20 @@ int Spider::build(Motion m, Step* out) {
         break;
     case M_SLEEP_POSE:
         reset_pose(b); break;
-    case M_LOWER_LF:
-        reset_pose(b, true); break;
-    case M_RAISE_RF: wave_prep(b); raise_front(b, RF); break;
-    case M_RAISE_LF: wave_prep(b); raise_front(b, LF); break;
+    case M_LOWER_LF: lower_front(b, LF); break;
+    case M_LOWER_RF: lower_front(b, RF); break;
+    case M_RAISE_RF: shift_weight(b, RF); raise_front(b, RF); break;
+    case M_RAISE_LF: shift_weight(b, LF); raise_front(b, LF); break;
     case M_WAVE:
-        // ByeBye passos 5-6: quadril RF = HipF_Base+30 e depois HipF_Base-10.
-        wave_prep(b); raise_front(b, RF);
-        b.begin(); b.set(RF, HIP, HIP_F + 30);
-        b.begin(); b.set(RF, HIP, HIP_F - 10);
+        // ByeBye completo num único start: transferência de peso, levanta a RF e 3 balanços de quadril (0° ↔ −20°).
+        shift_weight(b, RF); raise_front(b, RF); wave_swings(b, RF);
         break;
     case M_WAVE_LF:
         // ByeBye espelhado: mesmos graus do M_WAVE (RF → LF). Convenção de sinal: o Builder escreve o mesmo ângulo nos dois lados
         // (hip0, gait_cycle, BodyForward em CSpider.cpp:357-360) porque CMotor::Move nega só os motores 0-8 (RF/RM/RB), CMotor.cpp:132-135
-        // (pwm.cpp:58,65 `motor < 9`); logo LF +10 → -30 é a imagem espelhada de RF +10 → -30 (frente e trás simétricos).
+        // (pwm.cpp:58,65 `motor < 9`); logo o mesmo ângulo na LF é a imagem espelhada do da RF (frente e trás simétricos).
         // [INFERÊNCIA] confirmar no lab que a LF vai à frente e atrás como a RF (não há ByeBye da Terasic com a LF).
-        wave_prep(b); raise_front(b, LF);
-        b.begin(); b.set(LF, HIP, HIP_F + 30);
-        b.begin(); b.set(LF, HIP, HIP_F - 10);
+        shift_weight(b, LF); raise_front(b, LF); wave_swings(b, LF);
         break;
     default:
         break;
@@ -231,7 +302,7 @@ int Spider::build(Motion m, Step* out) {
 Spider::Spider()
     : pwm_(0), motion_(M_NONE), nsteps_(0), step_(0), repeats_(0), eta_ms_(0),
       pause_until_ms_(0), aborted_(false), stop_step_(false), wake_leg_(6), wake_last_ms_(0),
-      fault_(false), timeouts_row_(0), last_gait_(M_NONE), last_completed_(M_NONE), speed_(50), speed_saved_(50), timeouts_(0) {}
+      fault_(false), timeouts_row_(0), last_gait_(M_NONE), last_completed_(M_NONE), speed_(50), speed_saved_(50), timeouts_(0), apoio_(2) {}
 
 bool Spider::start(Motion m, uint8_t repeats, uint32_t now_ms) {
     if (motion_ != M_NONE || !pwm_ || m == M_NONE || m >= N_MOTIONS) return false;
@@ -240,8 +311,8 @@ bool Spider::start(Motion m, uint8_t repeats, uint32_t now_ms) {
     // CSpider::RotatelLeft/Right chamam Reset() se os quadris não estão na base (após marcha).
     if ((m == M_ROTATE_L || m == M_ROTATE_R) &&
         (last_gait_ == M_FORWARD || last_gait_ == M_BACKWARD || last_gait_ == M_LUNGE))
-        n0 = build(M_SLEEP_POSE, seq_);
-    int n1 = build(m, seq_ + n0);
+        n0 = build(M_SLEEP_POSE, seq_, apoio_);
+    int n1 = build(m, seq_ + n0, apoio_);
     if (n1 == 0 || n0 + n1 > MAX_STEPS) return false;
     nsteps_ = n0 + n1;
     motion_ = m;

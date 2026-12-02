@@ -84,7 +84,7 @@ O `M_STAND` começava com o `CSpider::Init` (18 juntas a 0°, uma por vez): as p
 - `M_STAND` = `fold_pose` (uma junta por passo, 100 ms; cada servo é solto do ABORT no seu passo e vai direto à pose deitada) + joelhos 90→45 + `Reset` + **teste de cada pata** (RF, RM, RB, LF, LM, LB: joelho 60 e volta). 46 passos (MAX_STEPS 48); ~6 s a `--speed 30` [estimativa]. `M_LIE` = `fold_pose`; `M_ZERO` (`--demo esticar`) continua a 0° de propósito.
 - Sonnet escreveu; Opus **APROVADO**. `make -C firmware test` → `testes ok`. Mutações acusadas: `init` com ABORT=0; soltar todos no 1º passo; 75000 sem o ABORT/espera antes; `arm_dark` sem esperar o STATUS; `M_STAND` voltando ao `init_pose`; teste das patas sem a LB; `fold_pose` movendo duas juntas por passo.
 - Pendente (sugestão Opus): um abort da segurança durante o `fold_pose` seguido de `wake()` religa também os servos ainda não soltos (vão à pose deitada, não a 0°, mas sem o "um por vez").
-- [LAB] pendente: aranha na mesa → as patas dobram sob o corpo, sem esticar; levanta; cada pata sobe e desce uma vez; sem LED WARN.
+- [LAB] 2026-12-02 (`781dcc0`, `--demo stand --sensors 0x20 --speed 30 --max-s 20`, aranha na mesa): "em pé; segurando posicao", sem aviso do `arm_dark`, placa sem reiniciar. **Luiz: "o início ficou ótimo"** (sem esticar as patas).
 
 ### Notas para o [LAB]
 - Teste com a aranha **suspensa**: o ToF de chão lê "longe" = borda → `RS_EDGE` bloqueia a marcha por design. Rodar com `--sensors 0x6F` (tudo menos `S_DIST_FLOOR`, bit 3) ou sem sensores (`--no-sensors`) enquanto não há sensores montados.

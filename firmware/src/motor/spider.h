@@ -24,14 +24,15 @@ enum Motion {
     M_SLEEP_POSE,   // Reset (pose neutra em pé)
     M_ZERO,         // CSpider::Init sozinho: 18 juntas a 0° (1,5 ms), uma por vez; encaixe de braços (horn)
     M_LIE,          // dobra até a pose deitada (início do Standup): barriga no chão (joelho 90°, tornozelo 45°), sem erguer
-    // Mímica (S13). Porte de CSpider::ByeBye (CSpider.cpp:564-591); voltar à pose em pé = M_SLEEP_POSE (RF no ar) ou M_LOWER_LF (LF no ar).
-    M_RAISE_RF,     // ByeBye passos 1-4: prepara os 4 apoios e levanta a pata da frente direita (joelho 60, tornozelo -45)
+    // Mímica (S13). Porte de CSpider::ByeBye (CSpider.cpp:564-591) com transferência de peso antes de erguer a pata; voltar à pose em pé = M_LOWER_RF (RF no ar) ou M_LOWER_LF (LF no ar).
+    M_RAISE_RF,     // transfere o peso (shift_weight: uma pata de apoio por passo; nível = set_apoio) e levanta a pata da frente direita (joelho 60, tornozelo -45)
     M_RAISE_LF,     // igual a M_RAISE_RF com a pata da frente esquerda
-    M_WAVE,         // ByeBye completo (6 passos = 1 ciclo): levantar RF e balançar o quadril 10° ↔ -30°; start(M_WAVE, 3) = ByeBye(3)
-    M_LOWER_LF,     // Reset espelhado (CSpider::Reset com os pares trocados de lado) para baixar LF primeiro
+    M_WAVE,         // ByeBye completo num único start: shift_weight + levantar a RF + 3 balanços do quadril (0° ↔ -20°); start(M_WAVE, 1)
+    M_LOWER_LF,     // descida gentil da LF: LF desce e as 5 de apoio voltam à base uma por vez (O, MO, MX, BO, BX); fim = pose em pé do Reset
     // --costas (câmera atrás da aranha): ByeBye espelhado, mesmos ângulos com a LF (os servos 0-8 já são espelhados em CMotor::Move,
     // CMotor.cpp:132-135 / pwm.cpp:16, então o mesmo ângulo nos dois lados = imagem espelhada). Voltar à pose em pé = M_LOWER_LF (LF no ar).
-    M_WAVE_LF,      // igual a M_WAVE com a pata da frente esquerda; start(M_WAVE_LF, 3)
+    M_WAVE_LF,      // igual a M_WAVE com a pata da frente esquerda; start(M_WAVE_LF, 1)
+    M_LOWER_RF,     // descida gentil da RF (par de M_LOWER_LF): RF desce e as 5 de apoio voltam à base uma por vez (O, MO, MX, BO, BX)
     N_MOTIONS
 };
 
@@ -70,6 +71,10 @@ public:
     // ≥ FAULT_TIMEOUTS passos seguidos sem STATUS: FPGA/servo fora. Fica true até wake().
     bool fault() const { return fault_; }
     static const uint32_t FAULT_TIMEOUTS = 3;
+    // Nível da transferência de peso antes de erguer uma pata da frente (1 = ângulos da Terasic, 2 = padrão, 3 = máximo); satura em 1..3.
+    // Vale a partir do próximo start().
+    void set_apoio(int n) { apoio_ = n < 1 ? 1 : n > 3 ? 3 : n; }
+    int  apoio() const { return apoio_; }
     void set_speed(int speed_0_100);
     int  speed() const { return speed_; }
     uint32_t step_timeouts() const { return timeouts_; }
@@ -77,7 +82,8 @@ public:
     int  step_count() const { return nsteps_; }
 
     // Monta a sequência de um movimento em `out` (até MAX_STEPS). Exposto para testes.
-    static int build(Motion m, Step* out);
+    // `apoio` (1..3) = nível da transferência de peso das mímicas (ver set_apoio).
+    static int build(Motion m, Step* out, int apoio = 2);
     // Pose deitada (alvo de fold_pose/M_LIE) por motor: quadril hip0, joelho 90, tornozelo 45. O main a usa em
     // PwmBank::arm_dark para armar os servos já nessa pose (mesma tabela, sem duplicar números).
     static void lie_pose(float out[PwmBank::N]);
@@ -105,6 +111,7 @@ private:
     int      speed_;
     int      speed_saved_;
     uint32_t timeouts_;
+    int      apoio_;
 };
 
 }}  // namespace aracno::motor

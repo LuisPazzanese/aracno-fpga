@@ -1,7 +1,8 @@
 // aracno — laço de controle do HPS (S03).
 //   sensores → cérebro (demo/política) → segurança → servos, a 50 Hz, com watchdog e log.
 // Uso: aracno [--demo stand|walk N|turn N|esticar|deitar | --policy] [--sensors 0xMASK | --no-sensors] [--no-watchdog]
-//             [--speed S] [--log ARQ] [--hz H] [--max-s S]   (--hz aceita 20..200: o watchdog da medula, 100 ms, exige >= 20 Hz; fora da faixa volta a 50)
+//             [--speed S] [--apoio N] [--log ARQ] [--hz H] [--max-s S]   (--hz aceita 20..200: o watchdog da medula, 100 ms, exige >= 20 Hz; fora da faixa volta a 50)
+//   --apoio N (1..3, padrão 2): nível da transferência de peso antes de erguer uma pata da frente (M_RAISE_x/M_WAVE*); 1 = ângulos da Terasic, 3 = máximo. Vale em todo modo.
 //   --policy: levanta (M_STAND) e depois entrega o comando à política aprendida (brain/weights.h).
 //   --mimica [--port N] [--costas]: levanta e copia os gestos recebidos do Pi por UDP (AJG1, porta 5600; status AJS1 na 5601) (S13).
 //             Sem limite de tempo (Ctrl-C sai); só levanta/baixa uma pata da frente e acena, nunca anda. Use --sensors 0x20.
@@ -64,7 +65,7 @@ motor::Motion motion_for(uint8_t action) {
 // Nomes de motor::Motion na ordem do enum (log da mímica; a ordem é conferida pelo static_assert abaixo).
 const char* const MOTION_NAMES[] = {
     "M_NONE", "M_STAND", "M_FORWARD", "M_BACKWARD", "M_ROTATE_L", "M_ROTATE_R", "M_TILT_F", "M_TILT_B", "M_TILT_L", "M_TILT_R",
-    "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE", "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF"};
+    "M_TILT_N", "M_CROUCH", "M_LUNGE", "M_SLEEP_POSE", "M_ZERO", "M_LIE", "M_RAISE_RF", "M_RAISE_LF", "M_WAVE", "M_LOWER_LF", "M_WAVE_LF", "M_LOWER_RF"};
 static_assert(sizeof MOTION_NAMES / sizeof MOTION_NAMES[0] == motor::N_MOTIONS, "MOTION_NAMES fora de sincronia com motor::Motion");
 
 struct Hist {   // histograma do período do laço: faixas de 250 us até 50 ms, + estouro
@@ -82,7 +83,7 @@ struct Hist {   // histograma do período do laço: faixas de 250 us até 50 ms,
 
 int main(int argc, char** argv) {
     app::Demo::Mode mode = app::Demo::STAND;
-    int cycles = 0, speed = 50, hz = 50, max_s = 0;
+    int cycles = 0, speed = 50, hz = 50, max_s = 0, apoio = 2;
     uint8_t sensors_mask = 0x7F;
     bool use_wd = false;   // PENDENTE S03: abrir /dev/watchdog reinicia o SoC (ver docs/00-Inbox/watchdog-dw-wdt-reinicia.md)
     bool use_policy = false, use_mimica = false, demo_given = false, port_given = false, costas = false;
@@ -131,6 +132,10 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--no-watchdog")) use_wd = false;
         else if (!std::strcmp(argv[i], "--watchdog")) use_wd = true;
         else if (!std::strcmp(argv[i], "--speed") && i + 1 < argc) speed = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--apoio") && i + 1 < argc) {
+            apoio = std::atoi(argv[++i]);
+            if (apoio < 1 || apoio > 3) { std::fprintf(stderr, "--apoio: 1..3\n"); return 2; }
+        }
         else if (!std::strcmp(argv[i], "--hz") && i + 1 < argc) hz = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--max-s") && i + 1 < argc) max_s = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--log") && i + 1 < argc) log_path = argv[++i];
@@ -146,8 +151,8 @@ int main(int argc, char** argv) {
     if (mode == app::Demo::ESTICAR && max_s == 0) max_s = 300;   // encaixe dos braços: segura até 5 min ou Ctrl-C
     const uint64_t period_us = 1000000u / static_cast<uint64_t>(hz);
 
-    std::printf("aracno rev=%s demo=%d ciclos=%d sensores=0x%02x watchdog=%d hz=%d\n",
-                ARACNO_GIT_REV, mode, cycles, sensors_mask, use_wd, hz);
+    std::printf("aracno rev=%s demo=%d ciclos=%d sensores=0x%02x watchdog=%d hz=%d apoio=%d\n",
+                ARACNO_GIT_REV, mode, cycles, sensors_mask, use_wd, hz, apoio);
 
     // Mímica: a porta UDP abre ANTES de qualquer acesso ao hardware (falha → nada foi tocado).
     net::GestureLink link;
@@ -180,6 +185,7 @@ int main(int argc, char** argv) {
     motor::Spider spider;
     spider.attach(&pwm);
     spider.set_speed(speed);
+    spider.set_apoio(apoio);
 
     sense::SensorConfig scfg;
     scfg.installed = sensors_mask;
@@ -307,9 +313,9 @@ int main(int argc, char** argv) {
         } else if (want_lie && v.cmd.action == CROUCH) {
             if (!spider.busy() && spider.current() != motor::M_LIE) spider.start(motor::M_LIE, 1, now_ms);
         } else if (want_mimica && v.cmd.action == CROUCH) {
-            // Só com o stepper ocioso (durante um movimento o pedido é ignorado: nunca STOP no meio do M_WAVE ou do M_WAVE_LF; baixa com M_SLEEP_POSE após M_WAVE ou com M_LOWER_LF após M_WAVE_LF).
-            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? (costas ? motor::M_WAVE_LF : motor::M_WAVE) : want_lower_l ? motor::M_LOWER_LF : motor::M_SLEEP_POSE;
-            if (!spider.busy() && spider.start(mm, want_wave ? 3 : 1, now_ms)) std::printf("mimica: start %s t=%u\n", MOTION_NAMES[mm], now_ms);
+            // Só com o stepper ocioso (durante um movimento o pedido é ignorado: nunca STOP no meio do M_WAVE ou do M_WAVE_LF; baixa com M_LOWER_RF após M_WAVE ou com M_LOWER_LF após M_WAVE_LF).
+            motor::Motion mm = want_raise_l ? motor::M_RAISE_LF : want_raise_r ? motor::M_RAISE_RF : want_wave ? (costas ? motor::M_WAVE_LF : motor::M_WAVE) : want_lower_l ? motor::M_LOWER_LF : motor::M_LOWER_RF;
+            if (!spider.busy() && spider.start(mm, 1, now_ms)) std::printf("mimica: start %s t=%u\n", MOTION_NAMES[mm], now_ms);
         } else {
             motor::Motion m = motion_for(v.cmd.action);
             if (m == motor::M_NONE) {

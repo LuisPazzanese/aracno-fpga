@@ -10,14 +10,14 @@ namespace aracno { namespace app {
 // "Cérebro" da mímica (S13): a aranha copia, como num espelho, o gesto que o Pi vê.
 //   braço direito da pessoa  → pata da frente ESQUERDA no ar (M_RAISE_LF)
 //   braço esquerdo da pessoa → pata da frente DIREITA no ar (M_RAISE_RF)
-//   "oi" (acenar)            → M_WAVE ×3 (ByeBye da Terasic) e volta à pose em pé (M_SLEEP_POSE)
+//   "oi" (acenar)            → M_WAVE (ByeBye da Terasic, 3 balanços num só start) e volta à pose em pé (M_LOWER_RF)
 //   neutro / link perdido / pessoa fora do quadro → pata no chão
 // costas=true (--costas, câmera atrás da aranha): espelho visto de trás, a pessoa vê a aranha de costas:
-//   braço direito → pata da frente DIREITA (M_RAISE_RF; baixa com M_SLEEP_POSE) · braço esquerdo → pata ESQUERDA (M_RAISE_LF; baixa com M_LOWER_LF)
-//   "oi" → M_WAVE_LF ×3 (o main escolhe o Motion; o código é o mesmo WAVE_REQUEST) e baixa com LOWER_L_REQUEST (a LF fica no ar)
+//   braço direito → pata da frente DIREITA (M_RAISE_RF; baixa com M_LOWER_RF) · braço esquerdo → pata ESQUERDA (M_RAISE_LF; baixa com M_LOWER_LF)
+//   "oi" → M_WAVE_LF (o main escolhe o Motion; o código é o mesmo WAVE_REQUEST) e baixa com LOWER_L_REQUEST (a LF fica no ar)
 // Só devolve STOP e os códigos especiais abaixo: nunca uma marcha. O main os trata como CROUCH para a segurança
 // e dispara o Motion só com o stepper ocioso. Enquanto o stepper está ocupado devolve o código do movimento em
-// curso (NUNCA STOP: stop_after_cycle() cortaria os 3 ciclos do M_WAVE).
+// curso (NUNCA STOP: stop_after_cycle() é inócuo com 1 ciclo, mas um STOP no meio do aceno confundiria a pose).
 class Mimica {
 public:
     enum Pose { POSE_STAND = 0, POSE_RAISED_L = 1, POSE_RAISED_R = 2 };
@@ -25,9 +25,9 @@ public:
     // Códigos especiais fora de aracno::Action (0xFC-0xFE são do Demo).
     static const uint8_t RAISE_L_REQUEST = 0xFB;   // M_RAISE_LF ×1
     static const uint8_t RAISE_R_REQUEST = 0xFA;   // M_RAISE_RF ×1
-    static const uint8_t WAVE_REQUEST = 0xF9;      // M_WAVE ×3 (M_WAVE_LF com --costas)
-    static const uint8_t LOWER_REQUEST = 0xF8;     // M_SLEEP_POSE ×1 (volta à pose em pé; baixa RF primeiro)
-    static const uint8_t LOWER_L_REQUEST = 0xF7;   // M_LOWER_LF ×1 (Reset espelhado: baixa LF primeiro; usado com a pata esquerda no ar)
+    static const uint8_t WAVE_REQUEST = 0xF9;      // M_WAVE ×1 (M_WAVE_LF com --costas); os 3 balanços fazem parte do movimento
+    static const uint8_t LOWER_REQUEST = 0xF8;     // M_LOWER_RF ×1 (descida gentil: baixa a RF e devolve o peso uma pata por vez)
+    static const uint8_t LOWER_L_REQUEST = 0xF7;   // M_LOWER_LF ×1 (descida gentil espelhada; usado com a pata esquerda no ar)
     static const uint8_t STAND_REQUEST = Demo::STAND_REQUEST;   // 0xFE: levantar (M_STAND), igual ao do Demo
 
     static const int DEBOUNCE = 3;        // pacotes consecutivos iguais para mudar o alvo
@@ -66,7 +66,7 @@ public:
                 wave_pending_lower_ = true; wave_armed_ = false;
                 if (cur == motor::M_WAVE_LF) pending_left_ = true;   // a LF fica no ar: o LOWER certo é o espelhado
             }
-            if (cur == motor::M_SLEEP_POSE || cur == motor::M_LOWER_LF) { wave_pending_lower_ = false; pending_left_ = false; }
+            if (cur == motor::M_LOWER_RF || cur == motor::M_LOWER_LF) { wave_pending_lower_ = false; pending_left_ = false; }
             c.action = code_for(cur);
             return c;
         }
@@ -77,7 +77,7 @@ public:
         }
 
         // 4. pata pendente no ar (aceno terminado ou cortado): baixa ANTES de qualquer outro pedido, seja qual for o alvo
-        //    (entre o fim do M_WAVE e o fim do M_SLEEP_POSE, ou do M_WAVE_LF e o fim do M_LOWER_LF, a pose() derivada já vale STAND com a RF (ou a LF, em costas) ainda no ar).
+        //    (entre o fim do M_WAVE e o fim do M_LOWER_RF, ou do M_WAVE_LF e o fim do M_LOWER_LF, a pose() derivada já vale STAND com a RF (ou a LF, em costas) ainda no ar).
         if (wave_pending_lower_) { c.action = (pending_left_ || pose_ == POSE_RAISED_L) ? LOWER_L_REQUEST : LOWER_REQUEST; return c; }
 
         // 5. espelho
@@ -95,7 +95,7 @@ public:
         return c;
     }
 
-    // Pose derivada de sp.last_completed() (M_RAISE_x → levantada; M_SLEEP_POSE/M_LOWER_LF/M_STAND → em pé; outro mantém).
+    // Pose derivada de sp.last_completed() (M_RAISE_x → levantada; M_LOWER_RF/M_LOWER_LF/M_SLEEP_POSE/M_STAND → em pé; outro mantém).
     uint8_t pose() const { return static_cast<uint8_t>(pose_); }
     bool stood() const { return stood_; }
     uint8_t target() const { return target_; }
@@ -108,7 +108,7 @@ private:
         case motor::M_RAISE_RF:   return RAISE_R_REQUEST;
         case motor::M_WAVE:
         case motor::M_WAVE_LF:    return WAVE_REQUEST;
-        case motor::M_SLEEP_POSE: return LOWER_REQUEST;
+        case motor::M_LOWER_RF:   return LOWER_REQUEST;
         case motor::M_LOWER_LF:   return LOWER_L_REQUEST;
         default:                  return STOP;
         }
@@ -118,8 +118,9 @@ private:
         switch (sp.last_completed()) {
         case motor::M_RAISE_LF:   pose_ = POSE_RAISED_L; break;
         case motor::M_RAISE_RF:   pose_ = POSE_RAISED_R; break;
-        case motor::M_SLEEP_POSE:
+        case motor::M_LOWER_RF:
         case motor::M_LOWER_LF:
+        case motor::M_SLEEP_POSE:
         case motor::M_STAND:      pose_ = POSE_STAND; break;
         default: break;
         }
