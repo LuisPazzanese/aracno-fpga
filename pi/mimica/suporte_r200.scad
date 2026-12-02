@@ -17,9 +17,11 @@ PARA_IMPRESSAO = true;
 // Duas medidas do Luiz com paquímetro (2026-11-26) discordam um pouco:
 //  (a) vão interno entre as bordas dos furos do acrílico = 59 mm, furos Ø4 mm → 59 + 4 = 63 mm centro a centro;
 //  (b) acrílico com 70,5 mm de largura e 2,5 mm da borda até a borda de cada furo → 70,5 − 2×(2,5 + 2) = 61,5 mm.
-// 62 mm cobre as duas: a folga por furo é (3,6 − 3,0)/2 + (4,0 − 3,0)/2 = 0,8 mm por lado; o pior caso (63) fica a 0,5 mm.
+// (a) é leitura direta do paquímetro e tende a ser mais confiável que (b), que soma 3 medidas. 62,5 mm fica a no
+// máximo 0,5 mm do centro a centro real nos dois casos: desalinhamento ≤ 0,25 mm por furo se (a), ≤ 0,5 mm se (b),
+// dentro da folga de ~0,8 mm por furo ((3,6 − 3,0)/2 + (4,0 − 3,0)/2, furo da peça + furo do acrílico + M3).
 // A 1ª impressão com 60 mm (régua, 2026-11-25) não alinhou; ela mediu 56,5 mm de vão (modelo: 56,6) → escala certa.
-FURO_DIST   = 62;
+FURO_DIST   = 62.5;
 FURO_D      = 3.6;    // furo passante M3: 3,0 + folga maior, porque furo impresso sai menor que o modelado
 CABECA_D    = 6.6;    // furo largo para a cabeça do parafuso M3 (cilíndrica 5,5 + folga) e a chave
 OMBRO       = 4;      // altura do ombro de apoio da cabeça, medida a partir do chão (z)

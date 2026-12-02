@@ -85,7 +85,7 @@ Contingência de desempenho: `--width 320 --height 240 --det-every 2`.
 ## Suporte da R200 e montagem (S14)
 
 `suporte_r200.scad` (parâmetros no topo) gera `suporte_r200.stl` e as vistas `suporte_r200_{iso,lado,cima}.png`:
-ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 62 mm), travessa e berço em U que inclina a R200
+ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 62,5 mm), travessa e berço em U que inclina a R200
 `TILT` = 10° para cima, com rasgo para o cabo USB na ponta direita. A peça mede 136,6 × ~17 × ~42 mm.
 
 ```
@@ -95,8 +95,9 @@ ponte de dois pés de 25 mm (furos M3 a `FURO_DIST` = 62 mm), travessa e berço 
 
 **Antes de imprimir (obrigatório):**
 - Medidas do Luiz, já aplicadas (paquímetro, 2026-11-26): duas medidas discordam, vão interno de 59 mm entre os furos Ø4 mm
-  (→ 63 mm centro a centro) e acrílico de 70,5 mm com furos a 2,5 mm da borda (→ 61,5 mm); usamos **62 mm**, que cobre as duas
-  com a folga dos furos (furo da peça de 3,6 mm); acrílico de 3 mm;
+  (→ 63 mm centro a centro, leitura direta, mais confiável) e acrílico de 70,5 mm com furos a 2,5 mm da borda (→ 61,5 mm);
+  usamos **62,5 mm**, a no máximo 0,5 mm de qualquer das duas, dentro da folga dos furos (peça 3,6 mm, acrílico 4 mm);
+  acrílico de 3 mm;
   R200 **130 × 20 × 10 mm**; cabo saindo na **ponta direita** (`CABO_LADO="dir"`).
 - Parafuso: cabeça no ombro de 4 mm dentro do pé, porca embaixo do acrílico: M3x12 (M3x16 também serve).
 - Se o cabo ficar do lado errado, gire a R200 180° no berço e use `--rotate 180` no `run.py`/`record.py`.
