@@ -86,7 +86,7 @@ Medições de 2026-11-06 em `docs/30-Medicoes/2026-11-06-raspberry-pi-4.md`.
 - **`/dev/ttyUSB0` existe mesmo com a DE0 desligada** (o FT232 é alimentado pelo USB). Placa ligada = LED9 aceso.
 - A DE0 tem dois mini-USB: **UART** (do lado do Ethernet, `0403:6001`) e **USB-Blaster II** (`09fb:6810`). Só a UART dá shell.
 - **Endereço sem escravo na ponte LW cai no pwm17**: todo driver lê o ID antes de escrever qualquer coisa (padrão em `cam/ov7670.cpp` e `medula/medula.cpp`).
-- O PWM da Terasic só começa a rampa depois de uma escrita de `HIGH_DUR == 75000`; o ABORT só vale no fim do período.
+- O PWM da Terasic só começa a rampa depois de uma escrita de `HIGH_DUR == 75000` (o `high_dur_temp` pula para 0° nessa hora); o ABORT só vale no fim do período, e a rampa continua com ABORT=1. Desde 2026-12-02 o firmware arma assim **com a saída desligada** (`PwmBank::arm_dark`) e solta um servo por vez já na pose deitada: as patas não esticam mais no início (S03).
 - `/dev/watchdog` do Linux **reinicia o SoC** ao abrir (`docs/00-Inbox/watchdog-dw-wdt-reinicia.md`); por isso o watchdog de servos foi para a FPGA (S11).
 - Leitor de microSD do PC: só `udisksctl unmount`, **nunca `power-off`**. Cartão defeituoso trava o leitor; só volta com reboot do PC.
 - BusyBox 1.20: sem `od -A`, sem `devmem`. A UART mistura mensagens `dwc2 … Overcurrent` do kernel: filtrar.

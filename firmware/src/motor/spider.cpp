@@ -97,10 +97,24 @@ void tilt(Builder& b, Motion m) {
 // Quadris na base de cada perna (RF, RM, RB, LF, LM, LB).
 static const int8_t hip0[6] = {HIP_F, HIP_M, HIP_B, HIP_F, HIP_M, HIP_B};
 
-// CSpider::Init: cada junta de cada perna vai a 0°, uma por vez, com 100 ms de pausa.
+// CSpider::Init (CSpider.cpp): cada junta de cada perna vai a 0°, uma por vez, com 100 ms de pausa
+// (ordem junta-major: 6 quadris, 6 joelhos, 6 tornozelos). Só M_ZERO usa os 0° (encaixe dos braços/horn).
 void init_pose(Builder& b) {
     for (int joint = 0; joint < 3; ++joint)
         for (int leg = 0; leg < 6; ++leg) { b.begin(100); b.set(leg, joint, 0); }
+}
+
+// Pose deitada (barriga no chão): quadril na base (hip0), joelho 90, tornozelo 45 (o estado a que o Standup de CSpider.cpp parte).
+int lie_deg(int leg, int joint) { return joint == HIP ? hip0[leg] : joint == KNEE ? 90 : ANKLE; }
+
+// Desvio da Terasic: o Init a 0° deixa as 6 patas esticadas na horizontal e a aranha escorrega/cai da mesa.
+// Aqui cada junta vai, em vez disso, direto à pose deitada (lie_deg). Mantém a sequência do Init: UMA junta por passo,
+// 100 ms de pausa, junta-major; mover os servos todos juntos já derrubou a fonte (SMK) pela corrente de partida.
+// Os servos começam soltos (ABORT=1, ver PwmBank::arm_dark) já com high_dur_temp na pose deitada: Spider::issue_step
+// religa cada um (ABORT=0) no seu passo, e ele vai do solto direto à pose, sem passar por 0°.
+void fold_pose(Builder& b) {
+    for (int joint = 0; joint < 3; ++joint)
+        for (int leg = 0; leg < 6; ++leg) { b.begin(100); b.set(leg, joint, lie_deg(leg, joint)); }
 }
 
 // CSpider::Reset: pares de pernas (i, 5-i): joelho 60 + quadril base + tornozelo 45; depois joelho 45.
@@ -115,6 +129,15 @@ void reset_pose(Builder& b, bool left_first = false) {
         b.set(i, ANKLE_J, ANKLE); b.set(j, ANKLE_J, ANKLE);
         b.begin();
         b.set(i, KNEE, KNEE_DOWN); b.set(j, KNEE, KNEE_DOWN);
+    }
+}
+
+// Teste de cada pata já em pé (sem equivalente na Terasic): uma por vez, na ordem RF, RM, RB, LF, LM, LB, o joelho sobe a
+// KNEE_UP e volta a KNEE_DOWN (os mesmos 60/45 do Reset e da marcha) com as outras 5 no chão; 6 patas × 2 passos = 12 passos.
+void leg_check(Builder& b) {
+    for (int leg = 0; leg < 6; ++leg) {
+        b.begin(); b.set(leg, KNEE, KNEE_UP);
+        b.begin(); b.set(leg, KNEE, KNEE_DOWN);
     }
 }
 
@@ -134,30 +157,36 @@ void raise_front(Builder& b, int leg) {
 
 }  // namespace
 
+void Spider::lie_pose(float out[PwmBank::N]) {
+    for (int leg = 0; leg < 6; ++leg)
+        for (int joint = 0; joint < 3; ++joint) out[mot(leg, joint)] = static_cast<float>(lie_deg(leg, joint));
+}
+
 int Spider::build(Motion m, Step* out) {
     Builder b(out);
     switch (m) {
     case M_STAND: {
-        init_pose(b);
-        // CSpider::Standup: quadris (−20, 0, 20) ×2; joelhos 90→45 em passos de 5°, tornozelo 45.
-        b.begin();
-        for (int leg = 0; leg < 6; ++leg) b.set(leg, HIP, hip0[leg]);
+        // Deriva do Init + Standup + Reset de CSpider.cpp, com o Init a 0° trocado por dobrar até a pose deitada (ver fold_pose):
+        //  1. fold_pose: 18 passos, uma junta por passo (limita a corrente de partida);
+        //  2. CSpider::Standup: joelhos 90→45 em passos de 5°, tornozelo 45. O passo que só punha os quadris na base saiu:
+        //     fold_pose já os deixou lá (hip0);
+        //  3. CSpider::Reset: 6 passos;
+        //  4. leg_check: 12 passos (já em pé, antes de qualquer gesto da Mímica, que só atende após o M_STAND concluir).
+        // Total 18 + 10 + 6 + 12 = 46 passos ≤ MAX_STEPS (48).
+        fold_pose(b);
         for (int k = 90; k >= 45; k -= 5) {
             b.begin();
             for (int leg = 0; leg < 6; ++leg) { b.set(leg, KNEE, k); b.set(leg, ANKLE_J, ANKLE); }
         }
         reset_pose(b);
+        leg_check(b);
         break;
     }
     case M_ZERO:
-        init_pose(b); break;
+        init_pose(b); break;   // CSpider::Init fiel (18 juntas a 0°): serve para encaixar os braços dos servos
     case M_LIE:
-        // CSpider::Init + início do Standup: quadris na base, joelho 90 e tornozelo 45 (barriga no chão); nunca ergue (sem ir a 45).
-        init_pose(b);
-        b.begin();
-        for (int leg = 0; leg < 6; ++leg) b.set(leg, HIP, hip0[leg]);
-        b.begin();
-        for (int leg = 0; leg < 6; ++leg) { b.set(leg, KNEE, 90); b.set(leg, ANKLE_J, ANKLE); }
+        // Pose deitada: barriga no chão, joelho 90, tornozelo 45; nunca ergue. Mesmos 18 passos do fold_pose.
+        fold_pose(b);
         break;
     case M_FORWARD:  gait_cycle(b, +1); break;
     case M_BACKWARD: gait_cycle(b, -1); break;
@@ -229,6 +258,10 @@ void Spider::issue_step(uint32_t now_ms) {
     const Step& s = seq_[step_];
     eta_ms_ = now_ms;
     for (uint8_t i = 0; i < s.n; ++i) {
+        // Servo ainda solto (ABORT=1 desde PwmBank::init): religa só o que este passo move. Depois de abort_now() + wake()
+        // todos já estão religados (high_dur_temp seguiu a rampa solta, então voltam à última posição comandada, como antes);
+        // o M_STAND seguinte então só os move um por vez, sem nova liberação.
+        if (pwm_->aborted(s.a[i].motor)) pwm_->abort(s.a[i].motor, false);
         pwm_->move(s.a[i].motor, static_cast<float>(s.a[i].deg), now_ms);
         uint32_t e = pwm_->eta_ms(s.a[i].motor);
         if (e > eta_ms_) eta_ms_ = e;

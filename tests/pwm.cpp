@@ -2,6 +2,7 @@
 // tempo de rampa do IP, tabelas de marcha e o avanço não bloqueante do Spider
 // contra um banco de registradores simulado (modela o IP TERASIC_PWM_EX).
 #include <cstdio>
+#include <climits>
 #include <cstring>
 #include "hal/lwbridge.h"
 #include "motor/pwm.h"
@@ -41,7 +42,7 @@ int main() {
     // --- base dos canais (hps_0.h): PWM0 em 0x110, PWM17 em 0x0
     CHECK(PwmBank::base_of(0) == 0x110 && PwmBank::base_of(17) == 0x0 && PwmBank::base_of(9) == 0x80, "bases");
 
-    // --- init escreve TOTAL_DUR, divisor padrão 1700, ABORT 0; NÃO escreve HIGH_DUR (não arma);
+    // --- init escreve TOTAL_DUR, divisor padrão 1700, ABORT 1 (soltos até o passo que os move); NÃO escreve HIGH_DUR (não arma);
     //     semeia o alvo conhecido lendo high_dur_temp (canal 5 "deixado" a +45° por outro processo).
     FakeRegs regs;
     regs.reg[5][1] = 100000; regs.temp[5] = 100000;
@@ -50,7 +51,7 @@ int main() {
     for (int i = 0; i < 18; ++i) {
         CHECK(regs.reg[i][0] == 1000000, "TOTAL_DUR = 1 000 000");
         CHECK(regs.reg[i][2] == 1700, "ADJ_SPEED padrão 1700");
-        CHECK(regs.reg[i][3] == 0, "ABORT 0");
+        CHECK(regs.reg[i][3] == 1 && pwm.aborted(i), "init: ABORT 1 (servo solto)");
         if (i != 5) CHECK(regs.reg[i][1] == 0, "init não escreve HIGH_DUR");
     }
     CHECK(pwm.target_deg(5) == -45.0f, "semente: canal 5 (espelhado) lido como -45°");
@@ -85,9 +86,74 @@ int main() {
     CHECK(seq[1].a[3].motor == 9 && seq[1].a[3].deg == -40, "LF quadril -40");
     int nb = Spider::build(M_BACKWARD, seq);
     CHECK(nb == 6 && seq[1].a[0].deg == -40 && seq[1].a[3].deg == 0, "backward inverte quadris");
+    // M_STAND = fold_pose (18) + Standup sem o passo dos quadris (10) + Reset (6) + teste das patas (12) = 46 passos.
     int ns = Spider::build(M_STAND, seq);
-    CHECK(ns == 18 + 1 + 10 + 6, "STAND: 18 init + 1 quadris + 10 joelhos + 6 reset");
-    CHECK(seq[0].pause_ms == 100 && seq[0].n == 1 && seq[0].a[0].deg == 0, "init: um motor por passo, 100 ms");
+    CHECK(ns == 18 + 10 + 6 + 12, "STAND: 18 dobrar + 10 joelhos + 6 reset + 12 teste das patas");
+    CHECK(ns <= Spider::MAX_STEPS, "STAND cabe em MAX_STEPS");
+    {
+        static const int hipb[6] = {-20, 0, 20, -20, 0, 20};
+        // passos 1-18: uma junta por passo, pausa 100 ms, junta-major (quadris, joelhos, tornozelos), alvos (hip0, 90, 45)
+        bool fold_ok = ns == 46;
+        for (int i = 0; fold_ok && i < 18; ++i) {
+            int joint = i / 6, leg = i % 6;
+            int want = joint == 0 ? hipb[leg] : joint == 1 ? 90 : 45;
+            if (seq[i].n != 1 || seq[i].pause_ms != 100 || seq[i].a[0].motor != leg * 3 + joint || seq[i].a[0].deg != want) fold_ok = false;
+        }
+        CHECK(fold_ok, "STAND 1-18: uma junta por passo, 100 ms, junta-major, alvos (hip0, 90, 45)");
+        // passos 19-28: joelhos 90→45 de 5 em 5 com tornozelo 45 nas 6 patas (12 atribuições), sem pausa
+        bool knee_ok = ns == 46;
+        for (int i = 0; knee_ok && i < 10; ++i) {
+            const Step& st = seq[18 + i];
+            int k = 90 - 5 * i;
+            if (st.n != 12 || st.pause_ms != 0) { knee_ok = false; break; }
+            int nk = 0, na = 0;
+            for (int j = 0; j < st.n; ++j) {
+                int joint = st.a[j].motor % 3;
+                if (joint == 1 && st.a[j].deg == k) ++nk;
+                else if (joint == 2 && st.a[j].deg == 45) ++na;
+                else knee_ok = false;
+            }
+            if (nk != 6 || na != 6) knee_ok = false;
+        }
+        CHECK(knee_ok, "STAND 19-28: joelhos 90→45 em passos de 5° com tornozelo 45, 6 patas");
+        // passos 29-34: reset_pose (mesmos 6 passos do M_SLEEP_POSE)
+        Step rs[Spider::MAX_STEPS];
+        int nrs = Spider::build(M_SLEEP_POSE, rs);
+        bool reset_ok = ns == 46 && nrs == 6;
+        for (int i = 0; reset_ok && i < 6; ++i) {
+            const Step& a = seq[28 + i];
+            if (a.n != rs[i].n || a.pause_ms != rs[i].pause_ms) { reset_ok = false; break; }
+            for (int j = 0; j < a.n; ++j)
+                if (a.a[j].motor != rs[i].a[j].motor || a.a[j].deg != rs[i].a[j].deg) reset_ok = false;
+        }
+        CHECK(reset_ok, "STAND 29-34: reset_pose (= M_SLEEP_POSE)");
+        // passos 35-46: teste das patas RF, RM, RB, LF, LM, LB: joelho 60 e depois 45, uma pata por passo
+        bool check_ok = ns == 46;
+        for (int leg = 0; check_ok && leg < 6; ++leg) {
+            const Step& up = seq[34 + 2 * leg];
+            const Step& dn = seq[35 + 2 * leg];
+            if (up.n != 1 || up.pause_ms != 0 || up.a[0].motor != leg * 3 + 1 || up.a[0].deg != 60) check_ok = false;
+            if (dn.n != 1 || dn.pause_ms != 0 || dn.a[0].motor != leg * 3 + 1 || dn.a[0].deg != 45) check_ok = false;
+        }
+        CHECK(check_ok, "STAND 35-46: teste de cada pata (RF,RM,RB,LF,LM,LB): joelho 60 e depois 45");
+    }
+    // Bug visto no lab: o Init a 0° deixava as patas na horizontal e a aranha caía da mesa. Nenhum passo de M_STAND/M_LIE leva
+    // joelho ou tornozelo a 0°, nem quadril, exceto o quadril das pernas do meio (hip0 = 0).
+    {
+        static const Motion ms[2] = {M_STAND, M_LIE};
+        for (int mi = 0; mi < 2; ++mi) {
+            Step zz[Spider::MAX_STEPS];
+            int nzz = Spider::build(ms[mi], zz);
+            bool no_zero = nzz > 0;
+            for (int i = 0; i < nzz; ++i)
+                for (int j = 0; j < zz[i].n; ++j) {
+                    int motor = zz[i].a[j].motor, leg = motor / 3, joint = motor % 3;
+                    bool middle_hip = joint == 0 && (leg == 1 || leg == 4);
+                    if (zz[i].a[j].deg == 0 && !middle_hip) no_zero = false;
+                }
+            CHECK(no_zero, "STAND/LIE: nenhuma junta vai a 0° (patas na horizontal), exceto o quadril do meio");
+        }
+    }
     // M_ZERO = CSpider::Init sozinho: 18 passos, 1 junta em 0° cada, pausa 100 ms, ordem junta-major.
     Step zs[Spider::MAX_STEPS];
     int nz = Spider::build(M_ZERO, zs);
@@ -98,48 +164,126 @@ int main() {
         if (zs[i].n != 1 || zs[i].pause_ms != 100 || zs[i].a[0].deg != 0 || zs[i].a[0].motor != leg * 3 + joint) zero_ok = false;
     }
     CHECK(zero_ok, "ZERO: uma junta em 0° por passo, 100 ms, junta 0 das pernas 0..5, depois 1, depois 2");
-    bool prefix_ok = ns >= nz;
-    for (int i = 0; i < nz && prefix_ok; ++i) {
-        if (seq[i].n != zs[i].n || seq[i].pause_ms != zs[i].pause_ms) { prefix_ok = false; break; }
-        for (int j = 0; j < seq[i].n; ++j)
-            if (seq[i].a[j].motor != zs[i].a[j].motor || seq[i].a[j].deg != zs[i].a[j].deg) prefix_ok = false;
-    }
-    CHECK(prefix_ok, "STAND começa com os 18 passos de ZERO");
-    // M_LIE = Init + quadris na base + joelho 90/tornozelo 45 nas 6 pernas; nunca ergue (sem passo a 45).
+    // M_LIE = fold_pose: 18 passos, uma junta por passo, 100 ms, junta-major, alvos (hip0, 90, 45); nunca ergue (sem passo a 45 no joelho).
     {
         static const int hipb[6] = {-20, 0, 20, -20, 0, 20};
         Step ls[Spider::MAX_STEPS];
         int nlie = Spider::build(M_LIE, ls);
-        CHECK(nlie == 18 + 1 + 1, "LIE: 18 init + 1 quadris + 1 joelhos/tornozelos");
-        bool lie_ok = nlie == 20;
-        for (int i = 0; i < nz && lie_ok; ++i) {
-            if (ls[i].n != zs[i].n || ls[i].pause_ms != zs[i].pause_ms || ls[i].a[0].motor != zs[i].a[0].motor || ls[i].a[0].deg != zs[i].a[0].deg) lie_ok = false;
+        CHECK(nlie == 18, "LIE: 18 passos (fold_pose)");
+        bool lie_ok = nlie == 18;
+        for (int i = 0; lie_ok && i < 18; ++i) {
+            int joint = i / 6, leg = i % 6;
+            int want = joint == 0 ? hipb[leg] : joint == 1 ? 90 : 45;
+            if (ls[i].n != 1 || ls[i].pause_ms != 100 || ls[i].a[0].motor != leg * 3 + joint || ls[i].a[0].deg != want) lie_ok = false;
         }
-        CHECK(lie_ok, "LIE começa com os 18 passos de ZERO");
-        bool hip_ok = nlie == 20 && ls[18].n == 6;
-        for (int i = 0; hip_ok && i < 6; ++i) {
-            if (ls[18].a[i].motor != i * 3 || ls[18].a[i].deg != hipb[i]) hip_ok = false;
+        CHECK(lie_ok, "LIE: uma junta por passo, 100 ms, junta-major, alvos (hip0, 90, 45)");
+        // os 18 primeiros passos do STAND são os mesmos do LIE
+        bool pre_ok = nlie == 18 && ns >= 18;
+        for (int i = 0; pre_ok && i < 18; ++i) {
+            if (seq[i].n != ls[i].n || seq[i].pause_ms != ls[i].pause_ms) { pre_ok = false; break; }
+            for (int j = 0; j < seq[i].n; ++j)
+                if (seq[i].a[j].motor != ls[i].a[j].motor || seq[i].a[j].deg != ls[i].a[j].deg) pre_ok = false;
         }
-        CHECK(hip_ok, "LIE: 6 quadris na base (HIP_F/HIP_M/HIP_B pela perna)");
-        bool kn_ok = nlie == 20 && ls[19].n == 12;
-        int nknee = 0, nankle = 0;
-        for (int j = 0; kn_ok && j < ls[19].n; ++j) {
-            int joint = ls[19].a[j].motor % 3;
-            if (joint == 1 && ls[19].a[j].deg == 90) ++nknee;
-            else if (joint == 2 && ls[19].a[j].deg == 45) ++nankle;
-            else kn_ok = false;
+        CHECK(pre_ok, "LIE e STAND compartilham os 18 primeiros passos (fold_pose)");
+    }
+    // Armamento no escuro + liberação servo a servo: init deixa ABORT=1; arm_dark só escreve HIGH_DUR=75000 depois de ABORT=1 e
+    // ≥ 40 ms (o ABORT só vale no fim do período de 20 ms) e nunca escreve ABORT=0; o M_STAND religa exatamente o servo de cada passo.
+    {
+        FakeRegs dr;
+        dr.logging = true; dr.auto_settle = true;
+        PwmBank dp;
+        dp.init(&dr);
+        float lie[PwmBank::N];
+        Spider::lie_pose(lie);
+        CHECK(lie[0] == -20.f && lie[1] == 90.f && lie[2] == 45.f && lie[3] == 0.f && lie[6] == 20.f && lie[17] == 45.f, "lie_pose: hip0/90/45");
+        CHECK(dp.arm_dark(lie), "arm_dark conclui (STATUS de todos)");
+        bool abort0 = false;
+        for (int i = 0; i < dr.nlog; ++i) if (dr.log[i].idx == 3 && dr.log[i].v == 0) abort0 = true;
+        CHECK(!abort0, "arm_dark nunca escreve ABORT=0");
+        bool order_ok = true;
+        for (int c = 0; c < 18; ++c) {
+            int ia = -1, ih = -1;   // última escrita ABORT=1 antes da 1ª HIGH_DUR=75000 do canal
+            for (int i = 0; i < dr.nlog; ++i) {
+                if (dr.log[i].ch != c) continue;
+                if (dr.log[i].idx == 1 && dr.log[i].v == 75000 && ih < 0) ih = i;
+                if (dr.log[i].idx == 3 && dr.log[i].v == 1 && ih < 0) ia = i;
+            }
+            if (ia < 0 || ih < 0 || dr.log[ih].us - dr.log[ia].us < 40000) order_ok = false;
         }
-        CHECK(kn_ok && nknee == 6 && nankle == 6, "LIE: 6 joelhos a 90 e 6 tornozelos a 45");
-        // os 19 primeiros passos (init + quadris) são os mesmos do STAND
-        bool pre_ok = nlie == 20 && ns >= 19;
-        Step ss[Spider::MAX_STEPS];
-        Spider::build(M_STAND, ss);
-        for (int i = 0; pre_ok && i < 19; ++i) {
-            if (ss[i].n != ls[i].n || ss[i].pause_ms != ls[i].pause_ms) { pre_ok = false; break; }
-            for (int j = 0; j < ss[i].n; ++j)
-                if (ss[i].a[j].motor != ls[i].a[j].motor || ss[i].a[j].deg != ls[i].a[j].deg) pre_ok = false;
+        CHECK(order_ok, "arm_dark: HIGH_DUR=75000 só depois de ABORT=1 no canal e >= 40 ms depois");
+        bool at_pose = true, still_off = true;
+        for (int c = 0; c < 18; ++c) {
+            if (dr.reg[c][1] != PwmBank::angle_to_high_dur(lie[c], c < 9)) at_pose = false;
+            if (dr.reg[c][3] != 1 || !dp.aborted(c)) still_off = false;
+            if (dr.reg[c][2] != PwmBank::DIV_DEFAULT) at_pose = false;   // divisor restaurado
         }
-        CHECK(pre_ok, "LIE e STAND compartilham os 19 primeiros passos (init + quadris)");
+        CHECK(at_pose, "arm_dark: todos em HIGH_DUR da pose deitada e divisor restaurado");
+        CHECK(still_off, "arm_dark: servos continuam soltos (ABORT=1)");
+
+        // arm_dark só retorna depois de TODOS os canais prontos (STATUS): o alvo chega na 40ª leitura de STATUS.
+        {
+            FakeRegs lr;
+            lr.settle_after_reads = 40;
+            PwmBank lp;
+            lp.init(&lr);
+            bool lok = lp.arm_dark(lie);
+            bool all_ready = true;
+            for (int c = 0; c < 18; ++c) if (!lp.ready(c)) all_ready = false;
+            CHECK(lok && lr.status_reads >= 40 && all_ready, "arm_dark espera o STATUS de todos (>= 40 leituras) antes de retornar true");
+            // nunca fica pronto: false dentro do timeout curto, sem travar
+            FakeRegs nr;
+            nr.settle_after_reads = INT_MAX;
+            PwmBank np;
+            np.init(&nr);
+            uint64_t u0 = aracno::hal::now_us();
+            bool nok = np.arm_dark(lie, 60);
+            uint64_t el = aracno::hal::now_us() - u0;
+            CHECK(!nok, "arm_dark devolve false se o STATUS nunca chega");
+            CHECK(el >= 60000 + 40000 && el < 1000000, "arm_dark respeita o timeout (60 ms + 40 ms de ABORT) sem travar");
+            bool div_back = true;
+            for (int c = 0; c < 18; ++c) if (nr.reg[c][2] != PwmBank::DIV_DEFAULT) div_back = false;
+            CHECK(div_back, "arm_dark restaura o divisor mesmo no timeout");
+        }
+        // M_STAND: o passo k (k < 18) religa exatamente o motor do passo e mais nenhum; no fim, todos religados.
+        Spider sk;
+        sk.attach(&dp);
+        uint32_t tt = 50000;
+        CHECK(sk.start(M_STAND, 1, tt), "start STAND após arm_dark");
+        bool rel_ok = true;
+        int prev = -1, guard2 = 0;
+        for (;;) {
+            int k = sk.step_index();
+            if (k != prev) {
+                prev = k;
+                if (k < 18) {
+                    int want = (k % 6) * 3 + k / 6, nrel = 0;
+                    for (int c = 0; c < 18; ++c) {
+                        if (dr.reg[c][3] == 0) ++nrel;
+                        if ((dr.reg[c][3] == 0) != (c == want || (c % 3 * 6 + c / 3) < k)) rel_ok = false;   // liberados = passos 0..k
+                    }
+                    if (nrel != k + 1) rel_ok = false;
+                }
+            }
+            if (!sk.busy() || guard2++ > 2000) break;
+            tt += 20; sk.tick(tt);
+        }
+        CHECK(rel_ok, "STAND: o passo k religa exatamente o motor do passo (um por vez, junta-major)");
+        bool all_on = true;
+        for (int c = 0; c < 18; ++c) if (dr.reg[c][3] != 0 || dp.aborted(c)) all_on = false;
+        CHECK(all_on && !sk.busy() && sk.last_completed() == M_STAND, "depois do STAND todos religados");
+        // ordem das liberações no log = ordem dos 18 passos
+        int n0 = 0, expect_ord = 0;
+        bool ord_ok = true;
+        for (int i = 0; i < dr.nlog; ++i)
+            if (dr.log[i].idx == 3 && dr.log[i].v == 0) {
+                if (dr.log[i].ch != (expect_ord % 6) * 3 + expect_ord / 6) ord_ok = false;
+                ++expect_ord; ++n0;
+            }
+        CHECK(ord_ok && n0 == 18, "ABORT=0 escrito 18 vezes, na ordem junta-major dos passos");
+        // abort_now solta todos de novo (o wake religa, testado adiante)
+        sk.start(M_STAND, 1, tt);
+        sk.abort_now();
+        for (int c = 0; c < 18; ++c) CHECK(dr.reg[c][3] == 1 && dp.aborted(c), "abort_now solta todos");
     }
     // M_RAISE_RF/LF/WAVE = CSpider::ByeBye (motor = perna*3 + junta; RF=0, LF=3; hip=0, knee=1, ankle=2).
     {

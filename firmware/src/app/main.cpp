@@ -197,6 +197,16 @@ int main(int argc, char** argv) {
         if (sensors_mask == 0) std::printf("AVISO: --policy sem sensores: a politica vai agir sobre zeros\n");
     }
 
+    // Armamento no escuro (PwmBank::init deixou os 18 servos em ABORT=1): escreve HIGH_DUR=75000 e leva a rampa à pose de partida
+    // com a saída desligada, para nenhum servo ver 0°. Antes do laço e do watchdog da medula (que só é armado mais abaixo);
+    // bloqueia ~40 ms + a rampa (≤ 2 s). --demo esticar parte de 0° (é o que ele vai fazer); os demais, da pose deitada.
+    {
+        float start_pose[motor::PwmBank::N];
+        if (mode == app::Demo::ESTICAR) for (int m = 0; m < motor::PwmBank::N; ++m) start_pose[m] = 0.0f;
+        else motor::Spider::lie_pose(start_pose);
+        if (!pwm.arm_dark(start_pose)) std::printf("AVISO: armamento no escuro não terminou em 2 s; a rampa segue sozinha\n");
+    }
+
     // Watchdog: a spec exige antes do bote perto de pessoas; hoje é opt-in (--watchdog) porque
     // abrir /dev/watchdog no kernel 3.13 reinicia o SoC — pendência documentada no Inbox.
     hal::Watchdog wd;

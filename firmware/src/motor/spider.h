@@ -13,7 +13,7 @@ namespace aracno { namespace motor {
 // motor = perna*3 + junta (CSpider::CSpider szMotorID). Tripé 1 = RF,LM,RB; tripé 2 = LF,RM,LB.
 enum Motion {
     M_NONE = 0,
-    M_STAND,        // CSpider::Init + Standup + Reset
+    M_STAND,        // dobra até a pose deitada (no lugar do Init a 0°) + Standup + Reset + teste de cada pata (46 passos)
     M_FORWARD,      // MoveForward
     M_BACKWARD,     // MoveBackward
     M_ROTATE_L,     // RotatelLeft
@@ -23,7 +23,7 @@ enum Motion {
     M_LUNGE,        // TiltForward + 1 ciclo de MoveForward + TiltNone, velocidade 100
     M_SLEEP_POSE,   // Reset (pose neutra em pé)
     M_ZERO,         // CSpider::Init sozinho: 18 juntas a 0° (1,5 ms), uma por vez; encaixe de braços (horn)
-    M_LIE,          // CSpider::Init + início do Standup: barriga no chão (joelho 90°, tornozelo 45°), sem erguer
+    M_LIE,          // dobra até a pose deitada (início do Standup): barriga no chão (joelho 90°, tornozelo 45°), sem erguer
     // Mímica (S13). Porte de CSpider::ByeBye (CSpider.cpp:564-591); voltar à pose em pé = M_SLEEP_POSE (RF no ar) ou M_LOWER_LF (LF no ar).
     M_RAISE_RF,     // ByeBye passos 1-4: prepara os 4 apoios e levanta a pata da frente direita (joelho 60, tornozelo -45)
     M_RAISE_LF,     // igual a M_RAISE_RF com a pata da frente esquerda
@@ -78,6 +78,9 @@ public:
 
     // Monta a sequência de um movimento em `out` (até MAX_STEPS). Exposto para testes.
     static int build(Motion m, Step* out);
+    // Pose deitada (alvo de fold_pose/M_LIE) por motor: quadril hip0, joelho 90, tornozelo 45. O main a usa em
+    // PwmBank::arm_dark para armar os servos já nessa pose (mesma tabela, sem duplicar números).
+    static void lie_pose(float out[PwmBank::N]);
 
 private:
     void issue_step(uint32_t now_ms);
