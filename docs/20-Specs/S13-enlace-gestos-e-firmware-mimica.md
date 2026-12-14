@@ -1,9 +1,11 @@
 ---
-status: aprovada
+status: encerrada
 origem: [[10-Decisoes/ADR-012-mimica-pose-no-pi]]
 depende: [[20-Specs/S03-firmware-base-e-seguranca]], [[20-Specs/S11-medula-fpga]], [[20-Specs/S12-pose-e-gestos-no-pi]]
 ---
 # S13 — Enlace de gestos Pi → DE0 e firmware de mímica
+
+Encerrada em 2026-12-14 (ADR-013): estado final em HANDOFF.md
 
 ## Objetivo
 A DE0 recebe do Pi, por UDP em cabo direto (IPs fixos 10.0.0.1 ↔ 10.0.0.2), o gesto reconhecido (protocolo AJG1) e a aranha o copia como um espelho — levanta a pata da frente correspondente ou acena com ela — passando sempre pela camada de segurança e com o watchdog da FPGA intacto; sem link, a pata volta ao chão e a aranha fica parada e segura. Substitui a [[20-Specs/S10-enlace-pi-de0]] (enlace de profundidade), agora `substituída`.
@@ -18,7 +20,7 @@ A DE0 recebe do Pi, por UDP em cabo direto (IPs fixos 10.0.0.1 ↔ 10.0.0.2), o 
 ## Fatos de entrada
 - **DE0** (`docs/30-Medicoes/dia-1-uart.log:279-289`, [[30-Medicoes/dia-1]]): `eth0` sobe com `udhcpc` no boot ("No lease, failing" sem cabo), `sshd` (OpenSSH) e `lighttpd` ativos; BusyBox sem evidência de `nc`. `/etc/network/interfaces` **não lido** (placa sem UART nesta sessão): `unverified — confirm first` no passo 6.
 - **Firmware** (leitura do código na sessão do plano): nenhuma entrada de comando externa (só `argv`); `Cmd{action,speed}`; `Action` termina em `N_ACTIONS` e `policy.cpp:9` tem `static_assert(WEIGHTS_N_ACTIONS == N_ACTIONS)` → **não acrescentar `Action`**; usar códigos especiais como `Demo::STAND_REQUEST=0xFE`, `ZERO_REQUEST=0xFD`, `LIE_REQUEST=0xFC` (`firmware/src/app/demo.h:60-62`), tratados em `main.cpp:217-244` (viram `probe.action = CROUCH` para a segurança e disparam o `Motion`). `Spider::start(m, repeats, now)`; `MAX_STEPS=48`; `Step{n, a[18], pause_ms}`; `Builder` com `begin(pause)`, `set(leg,joint,deg)`, `foot(leg,a)`; constantes `spider.cpp:6-13`; `reset_pose` = pose em pé (`M_SLEEP_POSE`). `safety::filter` com `--no-sensors` libera tudo; com `--sensors 0x20` só a trava de tombo vale. Laço em `main.cpp:199-290`; `--max-s` em `:116,122-124`; Makefile compila `src/*/*.cpp` automaticamente; testes `tests/*.cpp` com `CHECK`. Segurança e base: [[20-Specs/S03-firmware-base-e-seguranca]].
-- **Terasic `CSpider.cpp`** (`docs/40-Fontes/spider-cd/DE0_NANO_SOC_SPIDER_LINUX_APP/CSpider.cpp`): `ByeBye` (564–591) = 6 passos por ciclo: (1) LB.hip 0, RB.hip 0, LM.hip 20, RM.hip 20; (2) foot LM 45, LB 65, RM 45, RB 65; (3) RF.knee 60; (4) RF.ankle −45; (5) RF.hip 10; (6) RF.hip −30. Depois a demo chama `Reset()` (537–563; `CSpider.cpp:715-716`).
+- **Terasic `CSpider.cpp`** (`docs/40-Fontes/terasic/CSpider.cpp`): `ByeBye` (564–591) = 6 passos por ciclo: (1) LB.hip 0, RB.hip 0, LM.hip 20, RM.hip 20; (2) foot LM 45, LB 65, RM 45, RB 65; (3) RF.knee 60; (4) RF.ankle −45; (5) RF.hip 10; (6) RF.hip −30. Depois a demo chama `Reset()` (537–563; `CSpider.cpp:715-716`).
 - Watchdog e PWM da FPGA: [[20-Specs/S11-medula-fpga]] (em uso; [LAB] do watchdog com servos pendente).
 - `[INFERÊNCIA]` O reset_pose leva ~1,1 s a `--speed 30` (base do critério "pata no chão ≤ 3 s"); medir no lab.
 
@@ -84,7 +86,7 @@ Histórico: o ByeBye com Pi + power bank + R200 a bordo cortava a SMK (5 quedas)
 - `M_LOWER_RF/LF` (6 passos): quadril base + tornozelo 45 no ar (vel. 80); pousa em 45 (altura das vizinhas O e MX); `unlean`; MX volta (joelho 60 → `HIP_M` → pousa). Pose final = `reset_pose`. `M_SLEEP_POSE` inalterado.
 - **Velocidade por passo:** `Step.speed` (0 = a do Spider); `issue_step` escreve `set_speed(m, …)` por atribuição. Só passos que mexem exclusivamente na X no ar usam 80; nunca pata carregada.
 - Tempos medidos num harness com a rampa do IP a `--speed 30`, apoio 2: **RAISE 2,04 s, WAVE 3,70 s, LOWER 2,04 s** (eram 7,6 / 8,9 / 7,0 no lab).
-- `[INFERÊNCIA]` O efeito de d no equilíbrio é pequeno no modelo estático (`tools/equilibrio.py`: ~1–3 mm de margem por nível com a geometria placeholder); o que mais muda o polígono é a MX avançar. Lab decide; se pender, mover o power bank para trás e/ou subir o `--apoio`.
+- `[INFERÊNCIA]` O efeito de d no equilíbrio é pequeno no modelo estático (modelo estático de equilíbrio, não calibrado, removido no encerramento — histórico no git; dava ~1–3 mm de margem por nível com a geometria placeholder); o que mais muda o polígono é a MX avançar. Lab decide; se pender, mover o power bank para trás e/ou subir o `--apoio`.
 - Pendente (Opus, já existia): corte da segurança logo após o 1º passo do LOWER deixa a X no ar até o próximo gesto (correção: acompanhar as baixadas em `inflight_`).
 
 ### Standby: dormindo até o "oi" (`--dorme-s N`, padrão 15; 0 = nunca dorme, começa em pé como antes)
@@ -249,3 +251,6 @@ Bateria trocada (a anterior com 2 LEDs aguentou o `M_RAISE_LF` parada com a pata
 ### [LAB] 2026-12-02 ~17:30–17:45 — com a câmera, corpo baixo (`a4b50aa`), 15 min sem queda
 Pi `run.py --preview 8080 --classifier rules --rotate 180` (6 fps com 1 pessoa; com `num_poses=3` caía a 3 fps → padrão voltou a 1). Log da placa: 9 acenos (`M_WAVE` 3,8 s + `M_LOWER_RF` 2,1 s cada), **`M_RAISE_LF` segurado 4,6 s sem corte** (834030→838650), link perdido ao parar o Pi → 15 s → `M_LIE_DOWN` → `servos desligados` → `dormindo`; `max-s` 900 atingido com **45 000 ciclos, p99 20 000 µs, 0 timeouts**. Placa viva do início ao fim.
 - Luiz: a aranha acenava só com a pata direita (por desenho); pedido de espelho por mão → `3d5f270` (oi = mão direita → LF; `oi_esq` = 4 → RF). **Luiz, 17:55: "funcionou! acenou com as duas patas."** Pendente: medir a latência oi → aceno com a câmera (esperado ~1 s + 6 s de boot).
+
+### [PC] 2026-12-02 — firmware enviado à placa (conferido pelo orquestrador)
+`python3 tools/uart.py push firmware/build/aracno /home/root/aracno`: `3d5f270` → md5 `a4eb5bc0641d964469d2e11891d72941` ok; **`0e2a49b` → 234988 bytes, md5 `fb1184e41453944e7d551349cb1d4387` ok** (binário que ficou na aranha; o `d5f1a83` seguinte só mudou o Pi).

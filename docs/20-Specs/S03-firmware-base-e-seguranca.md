@@ -1,9 +1,11 @@
 ---
-status: em-andamento
+status: encerrada
 origem: [[20-Specs/S00-visao]] seção 3; [[30-Medicoes/dia-1]]
 depende: [[20-Specs/S02-toolchain-hello-world]]
 ---
 # S03 — Firmware base: laço de controle, servos e camada de segurança
+
+Encerrada em 2026-12-14 (ADR-013): estado final em HANDOFF.md
 
 ## Objetivo
 Um binário `aracno` que substitui o `spider` da Terasic: controla os 18 servos pela mesma FPGA, lê os sensores, roda um laço de controle de período fixo e **só move a aranha se a camada de segurança permitir**. Sem política ainda: o "cérebro" desta spec é uma máquina de estados mínima (parado ↔ andar para frente) usada só para testar.
@@ -12,7 +14,7 @@ Um binário `aracno` que substitui o `spider` da Terasic: controla os 18 servos 
 Política aprendida (S05), display/rosto (S04), pan/tilt (S06), teleoperação com gravação (S07), rootfs somente-leitura (S08).
 
 ## Fatos de entrada
-- PWM: 4 registradores por canal, 20 ms, pulso 0,5–2,5 ms ↔ −90…+90°, `ABORT=1` desliga o pulso; canais `PWM17_BASE 0x0 … PWM0_BASE 0x110` na ponte lightweight — [[40-Fontes/spider-cd/DE0_NANO_SOC_SPIDER_LINUX_APP/CMotor.cpp]], `hps_0.h`, `TERASIC_PWM_EX.v`.
+- PWM: 4 registradores por canal, 20 ms, pulso 0,5–2,5 ms ↔ −90…+90°, `ABORT=1` desliga o pulso; canais `PWM17_BASE 0x0 … PWM0_BASE 0x110` na ponte lightweight — [[40-Fontes/terasic/CMotor.cpp]], `hps_0.h`, `TERASIC_PWM_EX.v`.
 - Marcha, mapeamento perna/junta/servo, espelhamento dos motores 0–8 — `CSpider.cpp`, `CSpiderLeg.cpp`, apêndice do [[40-Fontes/spider-programming-guide]].
 - Kernel 3.13 `PREEMPT_NONE`; `/dev/i2c-1` (sem pull-up), `/dev/spidev1.0`, `/dev/watchdog` (dw_wdt), `/dev/mem` — [[30-Medicoes/dia-1]].
 - Corte do CPLD: < 5,9 V por 2 s ou > 65 W por 0,2 s; desliga DE0 junto — `MAXII_Power_Monitor.v`. O HPS **não lê** o INA230 sem mover R310/R311→R313/R314 na Servo Motor Card (SMK §2.5); fase 1 fica sem leitura de bateria.

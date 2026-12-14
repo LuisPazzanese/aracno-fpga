@@ -1,9 +1,11 @@
 ---
-status: aprovada
+status: encerrada
 origem: [[10-Decisoes/ADR-012-mimica-pose-no-pi]]
 depende: [[20-Specs/S13-enlace-gestos-e-firmware-mimica]]
 ---
 # S12 — Pose e gestos no Pi: R200 → MediaPipe → classificador → UDP
+
+Encerrada em 2026-12-14 (ADR-013): estado final em HANDOFF.md
 
 ## Objetivo
 O Raspberry Pi 4 lê a cor da R200, estima a pose da pessoa (MediaPipe Pose Landmarker lite), classifica o gesto (**braço levantado** esquerdo/direito, **"oi"** = acenar, ou neutro) com regras ou com um MLP treinado por nós, manda o gesto à DE0 por UDP (protocolo AJG1, definido na [[20-Specs/S13-enlace-gestos-e-firmware-mimica]]) e serve um preview ao vivo (câmera + esqueleto + gesto) para o vídeo da demo.
@@ -11,7 +13,7 @@ O Raspberry Pi 4 lê a cor da R200, estima a pose da pessoa (MediaPipe Pose Land
 ## Fora de escopo
 - Firmware da DE0, receptor UDP e movimentos da aranha ([[20-Specs/S13-enlace-gestos-e-firmware-mimica]]).
 - Montagem mecânica e vídeo da demo ([[20-Specs/S14-montagem-minima-e-demo]]).
-- Profundidade da R200, ROS 2, LiDAR, SDK `librealsense` (`pi/r200/` é captura pelo SDK; **não reutilizar**). Aqui só a cor, por V4L2.
+- Profundidade da R200, ROS 2, LiDAR, SDK `librealsense` (o código de captura pelo SDK foi removido no encerramento (histórico no git); **não reutilizar**). Aqui só a cor, por V4L2.
 - Mais de uma pessoa (`num_poses=1`), mais de 4 gestos, cabeça pan/tilt seguindo a pessoa.
 
 ## Fatos de entrada

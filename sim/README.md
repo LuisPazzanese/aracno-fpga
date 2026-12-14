@@ -1,5 +1,7 @@
 # sim — simulador 2D, treino da política e exportação (S05)
 
+> Legado: não é usado na demo final (a aranha copia gestos por regras no Pi; ver `README.md` da raiz).
+
 Spec: `docs/20-Specs/S05-simulador-e-politica.md`. Contrato Obs/Cmd/discretização: `docs/20-Specs/contrato-obs-cmd.md` (fonte de verdade em `firmware/include/aracno/{types,discretize}.h`, espelhados em `aracno_sim/{types,discretize}.py`).
 
 ## Instalar

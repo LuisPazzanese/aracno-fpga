@@ -1,5 +1,7 @@
 # tools/face — sprites do rosto, fonte do balão e referências (S04)
 
+> Legado: não é usado na demo final (o rosto só aparece com `--face-demo`; ver `README.md` da raiz).
+
 Gera, no PC, tudo que o firmware desenha no display (parte "verificável no PC" da
 [[20-Specs/S04-display-rosto-balao]]). Nada aqui toca SPI/ILI9341: o `Canvas`
 é um buffer `uint16_t[320*240]` RGB565 nativo; a ordem de bytes do fio é do driver.

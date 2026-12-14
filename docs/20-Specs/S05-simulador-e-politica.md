@@ -1,9 +1,11 @@
 ---
-status: em-andamento
+status: encerrada
 origem: [[20-Specs/S00-visao]] seção 4; [[10-Decisoes/ADR-005-politica-treinada-no-pc]]
 depende: [[20-Specs/S03-firmware-base-e-seguranca]] (formato de Obs/Cmd e log)
 ---
 # S05 — Simulador 2D, treino da política e exportação para C
+
+Encerrada em 2026-12-14 (ADR-013): estado final em HANDOFF.md
 
 ## Objetivo
 "Treinar a IA para ser aranha": um simulador 2D em Python onde a aranha aprende, por reforço, a esconder-se no escuro, espreitar e dar o bote; a política resultante vira `weights.h` e roda em C++ na placa, com baselines (FSM à mão e aleatória) para provar que aprendeu.

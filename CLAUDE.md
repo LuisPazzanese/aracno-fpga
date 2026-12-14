@@ -1,10 +1,10 @@
-# aracno-fpga — aranha Terasic Spider com cabeça e IA de decisão
+# aracno-fpga — aranha Terasic Spider que copia gestos (projeto encerrado)
 
 Hexápode Terasic Spider (18× MG996R) + DE0-Nano-SoC (Cyclone V: FPGA + ARM Cortex-A9 dual, Linux Yocto 2015) + Servo Motor Card.
-Todo código é escrito pela IA. Luiz e Felipe decidem, medem no lab e revisam. Responda sempre em português.
+Todo código é escrito pela IA. Luiz decide, mede no lab e revisa. Responda sempre em português.
 
 ## Decisões fechadas (não reabrir; detalhes em docs/10-Decisoes/)
-- Sem troca de Linux na DE0, sem voz, sem SLAM, sem LiDAR. Visão: Raspberry Pi 4 + RealSense R200; pose + classificador de gestos no Pi; a DE0 recebe o gesto por UDP, decide e move (ADR-012). A FPGA faz PWM, cabeça e watchdog de servos (S11).
+- **Objetivo final (projeto encerrado em 2026-12-14; estado, comandos e pendências em docs/HANDOFF.md):** a aranha copia os gestos de uma pessoa (braço levantado, aceno com cada mão, dois braços = dança), dorme até o "oi" e deita sem pessoa por 15 s. Sem troca de Linux na DE0, sem voz, sem SLAM, sem LiDAR. Visão: Raspberry Pi 4 + RealSense R200; pose + regras de gesto no Pi; a DE0 recebe o gesto por UDP, decide e move (ADR-012). A FPGA faz PWM e watchdog de servos (S11).
 - Marcha é a da Terasic (CSpider). A IA aprende a DECIDIR, não a andar.
 - IA = política pequena treinada no PC (sim/ + teleoperação), exportada como `weights.h`, inferida em C++. Mais o classificador de gestos no Pi (S12).
 - Camada de segurança fixa acima da política. Chave da Servo Motor Card = E-stop.

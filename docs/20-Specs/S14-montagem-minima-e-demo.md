@@ -1,9 +1,11 @@
 ---
-status: aprovada
+status: encerrada
 origem: [[10-Decisoes/ADR-012-mimica-pose-no-pi]]
 depende: [[20-Specs/S12-pose-e-gestos-no-pi]], [[20-Specs/S13-enlace-gestos-e-firmware-mimica]]
 ---
 # S14 — Montagem mínima e demo "a aranha copia a pessoa"
+
+Encerrada em 2026-12-14 (ADR-013): estado final em HANDOFF.md
 
 ## Objetivo
 Pi 4, R200 e power bank vão a bordo da aranha com montagem mínima (velcro + um suporte impresso para a R200); a demo roda ao vivo — a pessoa levanta o braço, acena, sai do quadro, e a aranha espelha — e fica gravada em vídeo (aranha + preview do Pi lado a lado) e documentada no diário.
