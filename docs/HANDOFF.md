@@ -3,7 +3,7 @@
 Documento para uma IA (ou pessoa) que vai continuar o projeto sem ter visto as sessões anteriores. Leia nesta ordem:
 este arquivo → `CLAUDE.md` (regras) → `docs/Home.md` (mapa do vault) → as ADRs aceitas em `docs/10-Decisoes/` → a spec em que for trabalhar.
 
-Repositório: **`LuisPazzanese/aracno-fpga` (privado)**. O antigo `FelipeSuarez1/aracno_jorge` é o mesmo histórico até `8f05b8d` e está público; o Felipe deve torná-lo privado/arquivá-lo. No clone do Luiz o remoto antigo se chama `felipe`.
+Repositório: **`LuisPazzanese/aracno-fpga` (privado)**. O antigo o repositório antigo do Felipe é o mesmo histórico até `8f05b8d` e está público; o Felipe deve torná-lo privado/arquivá-lo. No clone do Luiz o remoto antigo se chama `felipe`.
 
 ## 1. O projeto em 5 linhas
 - Robô: **Terasic Spider** (hexápode, 18 servos MG996R) + **DE0-Nano-SoC** (Cyclone V: FPGA + ARM Cortex-A9, Linux Yocto 2015, kernel 3.13) + **Servo Motor Card (SMK)**.

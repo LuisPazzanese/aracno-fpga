@@ -137,7 +137,7 @@ Histórico: o ByeBye com Pi + power bank + R200 a bordo cortava a SMK (5 quedas)
 - [LAB] `--costas`: `braco_dir` → pata da frente **direita**; `braco_esq` → **esquerda**; `oi` → acena 3× com a **esquerda** (balanço espelhado do da direita) e baixa com `M_LOWER_LF`.
 
 ## Verificação
-Em `/home/luis/dev/aracno_jorge`, pelo orquestrador, ao fim de cada passo.
+Em `~/dev/aracno-fpga`, pelo orquestrador, ao fim de cada passo.
 1. **Passos 4–5 (PC)**: `make -C firmware clean && make -C firmware test` → `pwm/spider: 0 falhas`, `mimica: 0 falhas`, `testes ok`. Mutações (restaurar depois): (a) em `M_RAISE_LF` usar `RF` → `pwm/spider` acusa; (b) debounce de 3 → 1 em `Mimica` → `mimica` acusa "2 pacotes + 1 diferente"; (c) `linked` ignorado → `mimica` acusa "link perdido → LOWER". `tools/cross-build.sh` → `ELF 32-bit … ARM … statically linked`.
 2. **Passo 7**: `reviewer` termina com APROVADO.
 3. **Passo 6 (LAB)**: do Pi, `ping -c3 10.0.0.2` → 0 % perda.

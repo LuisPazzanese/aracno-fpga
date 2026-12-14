@@ -64,7 +64,7 @@ Pacote `pi/mimica/mimica/` (Python 3.12, só numpy/cv2/mediapipe; sem outras dep
 - [LAB-Pi] `train.py --train s1 --test s2`: **acurácia ≥ 0,90 em sessão não vista** (s2), com `model/report.md` contendo recall por classe e matriz de confusão; no Pi, `run.py` (mlp) reconhece os 4 gestos ao vivo.
 
 ## Verificação
-Em `/home/luis/dev/aracno_jorge`, pelo orquestrador, ao fim de cada passo.
+Em `~/dev/aracno-fpga`, pelo orquestrador, ao fim de cada passo.
 1. **Passo 3 (PC)**: `cd pi/mimica && python3 -m venv .venv && .venv/bin/pip install -r requirements-pc.txt && .venv/bin/python -m unittest discover -s tests -v` → todos `ok`. Mutações (restaurar depois): trocar `0.20*s` por `0.02*s` em `rules.py` → `test_rules` falha; trocar `b"AJG1"` por `b"AJG2"` → `test_protocol` falha.
 2. **Passo 2 (Pi)**: `ssh aracno-pi '~/mimica-venv/bin/python -c "import mediapipe, cv2, numpy; print(mediapipe.__version__)"'` → `0.10.18`; `ls -l ~/mimica/models/pose_landmarker_lite.task` → 5777746 B; `ip -4 -o addr show eth0` → `10.0.0.1/24`; `ping -c2 1.1.1.1` ainda responde (internet pelo Wi-Fi).
 3. **Passo 3 (Pi, ao vivo)**: `~/mimica-venv/bin/python ~/mimica/run.py --no-send --preview 8080 --classifier rules [--rotate 180]` por 30 s com uma pessoa no quadro → linha `fps=` ≥ 6; `http://aracno-pi.local:8080` mostra a pessoa **de pé** (senão trocar o `--rotate`) com o esqueleto; gesto `braco_dir` ao levantar o braço direito e `oi` ao acenar.

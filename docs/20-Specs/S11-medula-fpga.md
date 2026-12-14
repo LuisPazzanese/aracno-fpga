@@ -132,7 +132,7 @@ Constantes fixas no RTL (`localparam`), limites de software da S06 (pan ±60°, 
 - [LAB] `--face-demo 6` sem regressão.
 
 ## Verificação
-Rodar em `/home/luis/dev/aracno_jorge`. O orquestrador executa cada item ao fim do passo correspondente.
+Rodar em `~/dev/aracno-fpga`. O orquestrador executa cada item ao fim do passo correspondente.
 
 1. **Passo 4 — RTL**: `fpga/medula/sim.sh` → `TB OK: medula …`, exit 0 (Questa FSE em `~/altera_lite/25.1std/questa_fse` e `LM_LICENSE_FILE`, com padrão no script). Mutações, uma de cada vez, restauradas depois; cada uma tem de fazer o TB falhar:
    1. tirar o termo `fg_raw(x,y-1)` da erosão → count ≠ 551;

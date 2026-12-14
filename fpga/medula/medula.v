@@ -1,4 +1,4 @@
-// medula — olhar que segue, reflexo de susto e watchdog de servos (S11, aracno_jorge).
+// medula — olhar que segue, reflexo de susto e watchdog de servos (S11, aracno-fpga).
 // Tudo no domínio de clk (50 MHz). Contrato com o firmware: docs/20-Specs/S11-medula-fpga.md, seção
 // "Contrato FPGA ↔ firmware". Avalon-MM slave, endereço em palavras de 32 bits, readLatency = 1 (fixa).
 //

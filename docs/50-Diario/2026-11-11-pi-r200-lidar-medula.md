@@ -25,7 +25,7 @@ specs: [[20-Specs/S09-camera-ov7670]], [[20-Specs/S10-enlace-pi-de0]], [[20-Spec
 ## Pendente para humano
 - [LAB] Confirmar visualmente o `--face-demo` com a S11.
 - [LAB] Bateria carregada + aranha suspensa: `stand` + `kill -STOP` → servos soltos em ≤ 150 ms.
-- Felipe: tornar privado/arquivar `FelipeSuarez1/aracno_jorge` (público, com código da Terasic) e confirmar a ADR-011.
+- Felipe: tornar privado/arquivar o repositório antigo do Felipe (público, com código da Terasic) e confirmar a ADR-011.
 - Professor: confirmar "ROS 2 só no Pi".
 - Comprar: adaptador USB-Ethernet (ou switch) para o Pi; power bank USB-C ≥ 3 A.
 

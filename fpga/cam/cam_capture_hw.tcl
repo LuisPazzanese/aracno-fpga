@@ -5,7 +5,7 @@ set_module_property NAME cam_capture
 set_module_property VERSION 1.0
 set_module_property DISPLAY_NAME "OV7670 capture (aracno S09)"
 set_module_property GROUP "aracno"
-set_module_property AUTHOR "aracno_jorge"
+set_module_property AUTHOR "aracno-fpga"
 set_module_property EDITABLE false
 set_module_property INSTANTIATE_IN_SYSTEM_MODULE true
 

@@ -618,11 +618,11 @@ set_global_assignment -name VERILOG_FILE ip/spider/PWM_Delay.v
 set_global_assignment -name VERILOG_FILE ip/spider/TERASIC_PWM_EX.v
 set_global_assignment -name SDC_FILE DE0_Nano_SoC_golden_top.sdc
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
-# S08 (aracno_jorge): pull-up fraco nas entradas do GPIO_0 (MISO solto, PIR, botão NF) — sem isso flutuam
+# S08 (aracno-fpga): pull-up fraco nas entradas do GPIO_0 (MISO solto, PIR, botão NF) — sem isso flutuam
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to GPIO_0[5]
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to GPIO_0[8]
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to GPIO_0[9]
 
-# S09 (aracno_jorge): pull-up fraco também no SCCB (o externo de 4,7 kΩ é o principal)
+# S09 (aracno-fpga): pull-up fraco também no SCCB (o externo de 4,7 kΩ é o principal)
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to GPIO_0[10]
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to GPIO_0[11]

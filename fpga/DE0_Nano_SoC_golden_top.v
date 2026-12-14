@@ -149,7 +149,7 @@ assign  GPIO_1[22] = pwm_safe[16];
 assign  GPIO_1[23] = pwm_safe[17];
 
 // ---------------------------------------------------------------------------------------------
-// S08 (aracno_jorge): cabeça nas portas 3/4 da Servo Motor Card (GPIO_1[3]/[4]); display e
+// S08 (aracno-fpga): cabeça nas portas 3/4 da Servo Motor Card (GPIO_1[3]/[4]); display e
 // periféricos no GPIO_0 (JP1). Ver docs/20-Specs/S08-fpga-gpio0-display-cabeca.md.
 // (pwm18/19 da cabeça: pwm_raw[18]/[19] -> medula -> pwm_safe[18]/[19])
 wire [7:0]  pio_lcd_out;          // bit0 D/C, bit1 RST (1 = liberado), bit2/3 XSHUT ToF
@@ -166,7 +166,7 @@ assign  GPIO_0[7]  = pio_lcd_out[3]; // JP1 pino 8: XSHUT ToF chão
 // GPIO_0[5] (pino 6) = MISO, GPIO_0[8] (pino 9) = PIR, GPIO_0[9] (pino 10) = botão: entradas (alta impedância)
 
 // ---------------------------------------------------------------------------------------------
-// S09 (aracno_jorge): câmera OV7670 no JP1 pinos 13–28. Ver docs/20-Specs/S09-camera-ov7670.md.
+// S09 (aracno-fpga): câmera OV7670 no JP1 pinos 13–28. Ver docs/20-Specs/S09-camera-ov7670.md.
 //   pino 13 GPIO_0[10] SIOC · 14 [11] SIOD   (SCCB open-drain: o PIO só puxa para 0; pull-up 4,7 kΩ)
 //   pino 15 [12] VSYNC · 16 [13] HREF · 17 [14] PCLK · 18 [15] XCLK
 //   pinos 19–26 [16..23] D0..D7 · 27 [24] RESET_N · 28 [25] PWDN

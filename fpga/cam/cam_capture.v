@@ -1,4 +1,4 @@
-// cam_capture — captura da OV7670 (S09, aracno_jorge).
+// cam_capture — captura da OV7670 (S09, aracno-fpga).
 // Tudo no domínio de clk (50 MHz). PCLK/HREF/VSYNC/D da câmera passam por 2 flip-flops e a borda de
 // subida de PCLK é detectada por amostragem: exige PCLK ≤ ~clk/6 (com XCLK 12,5 MHz e CLKRC ÷2,
 // PCLK ≈ 6,25 MHz → 8 amostras por período). Os dados são sincronizados junto com PCLK, então o byte
