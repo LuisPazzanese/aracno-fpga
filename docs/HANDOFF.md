@@ -44,7 +44,7 @@ No cabeçalho, S03, S05, S12, S13 e S14 estão `encerrada` (S11 `suspensa`); a c
 | [S11](20-Specs/S11-medula-fpga.md) medula | **em uso só o watchdog** | `.rbf` S11 no cartão; watchdog cortou em 101 ms (`--medula-wd`), 0 divergências no teste da visão. Falta o teste `stand` + `kill -STOP` com servos |
 | [S12](20-Specs/S12-pose-e-gestos-no-pi.md) pose e gestos no Pi | aprovada, **com regras** | **6,5–8,5 fps** com pessoa a 640×480; 1 pessoa = 8,2 fps e 2–3 pessoas = 4,0 fps. Sessão **s1 (luiz)** gravada; falta s2, então o MLP não foi treinado e a demo usa `--classifier rules` |
 | [S13](20-Specs/S13-enlace-gestos-e-firmware-mimica.md) enlace e firmware de mímica | aprovada, **[LAB] observado** | espelho, aceno, link perdido → `M_LOWER_LF` em 0,95 s, AJS1 no Pi (reação ~240 ms); mímica rápida (RAISE 2,0 s, WAVE 3,7 s, LOWER 2,0 s), standby, aceno com lado, dança (Opus APROVADO); 15 min com câmera sem queda |
-| [S14](20-Specs/S14-montagem-minima-e-demo.md) montagem e demo | aprovada; **falta o vídeo** e o critério [LAB] de `get_throttled` (ver §7) | suporte impresso com furos a 62,5 mm; Pi + R200 + power bank a bordo; roteiro funcionou ao vivo ("funcionou! acenou com as duas patas", Luiz, 2026-12-02) |
+| [S14](20-Specs/S14-montagem-minima-e-demo.md) montagem e demo | encerrada; vídeo publicado (<https://youtu.be/i5KNog_xmvk>); falta o critério [LAB] de `get_throttled` (ver §7) | suporte impresso com furos a 62,5 mm; Pi + R200 + power bank a bordo; roteiro funcionou ao vivo ("funcionou! acenou com as duas patas", Luiz, 2026-12-02) |
 
 ## 4. O que está na placa, no Pi e no cartão
 - **microSD da DE0**, partição 1: `soc_system.rbf` = **S11** (md5 `1bac02c6…`), `soc_system.rbf.s09` (S09), `soc_system.rbf.orig` (**fábrica**, nunca sobrescrever).
@@ -92,7 +92,7 @@ No cabeçalho, S03, S05, S12, S13 e S14 estão `encerrada` (S11 `suspensa`); a c
 ## 7. Pendências honestas
 Nada abaixo bloqueia a demo; é o que **não** foi feito ou não foi provado.
 - **Sessão s2 e treino do MLP (S12):** só existe a s1 (luiz). A demo usa as regras; o critério de acurácia ≥ 0,90 em sessão não vista nunca foi medido. `pi/mimica/train.py` está pronto.
-- **Vídeo da demo (S14):** não gravado; caminho e sha256 iriam na S14.
+- **Vídeo da demo (S14):** publicado no YouTube (<https://youtu.be/i5KNog_xmvk>), sem arquivo local nem sha256 no repo.
 - **Critérios [LAB] da S14 sem registro:** `get_throttled = 0x0` no Pi com tudo a bordo e `run.py` rodando (em 2026-12-02 deu `0x50000`/`0x50005`), e a frente da aranha confirmada com `./aracno --demo walk 2 --sensors 0x20` (o suporte foi montado supondo a frente do lado do RJ45/UART).
 - **`--costas` (câmera atrás):** única tentativa em 2026-12-02 terminou em queda de energia durante o `M_WAVE_LF`, antes do balanço e do corpo baixo; não foi repetida na aranha. Passou nos testes de host e na revisão Opus.
 - **Dança (`M_DANCE`, gesto `danca`):** aprovada na revisão Opus e testada uma vez ao vivo com a câmera (relato do Luiz); a S13 não tem log dessa rodada, e o `--demo dancar` não foi repetido.

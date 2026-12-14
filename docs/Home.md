@@ -12,7 +12,7 @@ Aranha Terasic Spider + DE0-Nano-SoC que copia os gestos de uma pessoa (demo de 
 ## Estado atual
 - **Projeto encerrado em 2026-12-14. Comece pelo `README.md` da raiz e pelo [[HANDOFF]]** (estado final, comandos, armadilhas, pendências). Encerramento: [[10-Decisoes/ADR-013-encerramento-open-source]] · [[50-Diario/2026-12-14-encerramento]]
 - Demo final: a aranha copia gestos vistos pela R200 no Pi (braço levantado, aceno com cada mão, dois braços = dança), dorme até o "oi" e deita sem pessoa por 15 s — [[10-Decisoes/ADR-012-mimica-pose-no-pi]] · [[50-Diario/2026-12-02-mimica-rapida-standby-danca]]
-- Falta o vídeo da demo e o critério [LAB] de `get_throttled = 0x0` da [[20-Specs/S14-montagem-minima-e-demo]] (deu `0x50000`/`0x50005` em 2026-12-02); pendências honestas no [[HANDOFF]] §7
+- Vídeo da demo: <https://youtu.be/i5KNog_xmvk>. Falta o critério [LAB] de `get_throttled = 0x0` da [[20-Specs/S14-montagem-minima-e-demo]] (deu `0x50000`/`0x50005` em 2026-12-02); pendências honestas no [[HANDOFF]] §7
 - Hardware identificado: [[40-Fontes/hardware]] · Pi e R200: [[30-Medicoes/2026-11-06-raspberry-pi-4]]
 - Visão e prompt mestre: [[20-Specs/S00-visao]] · Dia 1 e toolchain: [[20-Specs/S01-dia-1-uart]] ✅ · [[20-Specs/S02-toolchain-hello-world]] ✅ · [[30-Medicoes/dia-1]]
 

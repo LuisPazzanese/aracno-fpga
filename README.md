@@ -4,7 +4,7 @@ Uma aranha robô que copia os gestos de uma pessoa. Uma câmera a vê, e a aranh
 
 O robô é o hexápode **Terasic Spider** (18 servos) controlado por uma **DE0-Nano-SoC** (FPGA + ARM). A visão fica num **Raspberry Pi 4** em cima da aranha.
 
-Vídeo da demo: em breve.
+**Vídeo da demo:** <https://youtu.be/i5KNog_xmvk>
 
 ## Como funciona
 

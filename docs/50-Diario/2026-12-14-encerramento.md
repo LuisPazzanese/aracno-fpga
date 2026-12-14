@@ -28,7 +28,7 @@ Decisão: [[10-Decisoes/ADR-013-encerramento-open-source]] (aprovada pelo Luiz e
 
 ## Pendente para humano
 - Tornar o repositório público (GitHub → Settings → Danger zone), ação do Luiz.
-- Gravar o vídeo da demo e trocar "em breve" no README.
+- ~~Gravar o vídeo da demo e trocar "em breve" no README.~~ Feito no mesmo dia: <https://youtu.be/i5KNog_xmvk>.
 - Confirmar a ADR-012 com Felipe e professor; pendências técnicas restantes no [[HANDOFF]] §7.
 
 ## Aprendido
