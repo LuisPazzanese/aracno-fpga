@@ -15,7 +15,7 @@ Recompilar o projeto Quartus da Terasic acrescentando, **sem alterar o que já e
 
 ## Fatos de entrada
 - Quartus Prime Lite **25.1std** em `~/altera_lite/25.1std` com Cyclone V (verificado 2026-10-28).
-- Projeto original: `Program/DE0_NANO_SOC_SPIDER` do Spider CD (Quartus 14.0), cópia de trabalho fora do git em `~/dev/aracno_fpga_work/`. Fonte versionada em [[40-Fontes/spider-cd]].
+- Projeto original: `Program/DE0_NANO_SOC_SPIDER` do Spider CD (Quartus 14.0), cópia de trabalho fora do git em `~/dev/aracno_fpga_work/`. Só os 4 arquivos citados pelo firmware estão versionados, em [[40-Fontes/terasic/NOTICE]]; o CD completo vem da página da Terasic (ver [[40-Fontes/fontes-externas]]).
 - `DE0_Nano_SoC_golden_top.v`: os 18 PWM saem em **GPIO_1** (cabo flat da SMK); **GPIO_0 não é usado**; header Arduino não é usado.
 - Mapa SMK ↔ GPIO_1: porta PWM*n* da SMK = `GPIO_1[n]` (apêndice do [[40-Fontes/spider-programming-guide]]); portas **3–8 livres** = `GPIO_1[3..8]`, já com level-shift para 5 V, 6 V e fusível na SMK.
 - GPIO_0 (JP1): pinos 1–10 e 13–28, 31–40 = I/O 3,3 V; **11 = 5 V, 12 = GND, 29 = 3,3 V, 30 = GND** ([[40-Fontes/de0-nano-soc-user-manual]] Fig. 3-18).

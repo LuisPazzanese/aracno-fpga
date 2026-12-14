@@ -1,8 +1,11 @@
 # fpga
 
-Projeto Quartus da Terasic (Spider CD, `docs/40-Fontes/spider-cd/DE0_NANO_SOC_SPIDER`) com os acréscimos da S08:
+Projeto Quartus da Terasic (Spider CD-ROM, `Program/DE0_NANO_SOC_SPIDER`) com os acréscimos da S08:
 SPI do display e PIOs no GPIO_0 (JP1), 2 PWM da cabeça nas portas 3/4 da Servo Motor Card; da S09: captura da OV7670
 (suspensa, ADR-011); e da S11: o `medula` (olhar que segue, reflexo de susto, watchdog de servos) entre os 20 PWM e os pinos.
+
+O projeto da Terasic **não está neste repositório** (só 4 arquivos de referência, em `docs/40-Fontes/terasic/`): baixe o Spider CD-ROM na página da Terasic (link em `docs/40-Fontes/fontes-externas.md`).
+`fpga/build.sh` lê a variável `TERASIC_CD`, que aponta para `Program/DE0_NANO_SOC_SPIDER` dentro do CD extraído (padrão `~/dev/aracno_backup/spider-cd/Program/DE0_NANO_SOC_SPIDER`) e falha com mensagem se a pasta não existir.
 
 | Arquivo | O quê |
 |---|---|

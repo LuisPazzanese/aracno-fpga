@@ -17,8 +17,8 @@ Fatos confirmados em terasic.com.tw e nos manuais em [[40-Fontes]]. Não reident
 ## Lido do cartão e do CD (2026-10-22, detalhes em [[30-Medicoes/dia-1]])
 - Kernel **3.13.0** (U-Boot 2013.01), Poky/Yocto 1.3, BusyBox 1.20.2, glibc 2.15, `CONFIG_PREEMPT_NONE`; sem gcc/python na placa; cartão = Linux Image 2.0.
 - Ao vivo: `/dev/i2c-1`, `/dev/spidev1.0`, `/dev/watchdog`, `/dev/mem` existem; I2C0 tem o ADXL345 em 0x53; **I2C1 sem pull-up** (adicionar 2,2–4,7 kΩ).
-- PWM: 4 registradores (`TOTAL_DUR`, `HIGH_DUR`, `ADJ_SPEED/STATUS`, `ABORT`), 20 ms, 0,5–2,5 ms ↔ −90…+90°, motores 0–8 espelhados ([[spider-cd/DE0_NANO_SOC_SPIDER_LINUX_APP/CMotor.cpp]]).
-- CPLD: corte por `VBUS < 5,9 V` por 2 s ou `P > 65 W` por 0,2 s; INA230 cfg `0x4127`, cal 2560 (1 mA/LSB) ([[spider-cd/Motor_Board_MAXII_Power_Monitor/MAXII_Power_Monitor.v]]).
+- PWM: 4 registradores (`TOTAL_DUR`, `HIGH_DUR`, `ADJ_SPEED/STATUS`, `ABORT`), 20 ms, 0,5–2,5 ms ↔ −90…+90°, motores 0–8 espelhados ([[terasic/CMotor.cpp]]).
+- CPLD: corte por `VBUS < 5,9 V` por 2 s ou `P > 65 W` por 0,2 s; INA230 cfg `0x4127`, cal 2560 (1 mA/LSB) (`MAXII_Power_Monitor.v` do CD da Terasic, não incluído no repositório).
 - Comandos extras: `ATST`, `ATVR=?`, `ATJS=`.
 
 ## Header LTC 2x7 (J17) — pinagem confirmada no esquemático

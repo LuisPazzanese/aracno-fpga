@@ -18,16 +18,12 @@ LIBSRC  := $(filter-out src/app/main.cpp src/main.cpp,$(SRC))
 OBJ     := $(patsubst src/%.cpp,build/%.o,$(SRC))
 BIN     := build/aracno
 
-# tests/dump_steps.cpp não é teste (imprime JSON): fica fora de `make test` e tem regra própria (dump-steps).
-DUMP_SRC := ../tests/dump_steps.cpp
-DUMP_BIN := ../tests/build/dump_steps
-DUMP_OUT := ../tests/build/steps.json
-TEST_SRC := $(filter-out $(DUMP_SRC),$(wildcard ../tests/*.cpp))
+TEST_SRC := $(wildcard ../tests/*.cpp)
 TEST_BIN := $(patsubst ../tests/%.cpp,../tests/build/%,$(TEST_SRC))
 HOSTFLAGS = $(COMMON) -O1 -g -I../tests -DARACNO_HOST_TEST
 HOSTOBJ  := $(patsubst src/%.cpp,../tests/build/obj/%.o,$(LIBSRC))
 
-.PHONY: all test clean dump-steps
+.PHONY: all test clean
 
 all: $(BIN)
 
@@ -52,15 +48,8 @@ test: $(TEST_BIN)
 	@mkdir -p $(dir $@)
 	$(HOSTCXX) $(HOSTFLAGS) $< $(HOSTOBJ) -o $@ -lpthread
 
-# Tabelas de passos de Spider::build (todos os Motion × apoio 1..3) em JSON, para tools/equilibrio.py.
-dump-steps: $(DUMP_OUT)
-
-$(DUMP_OUT): $(DUMP_BIN)
-	$< > $@
-	@echo "$@ gerado"
-
 clean:
 	rm -rf build ../tests/build
 
 # Dependências de headers geradas por -MMD (regenerar weights.h recompila policy).
--include $(OBJ:.o=.d) $(HOSTOBJ:.o=.d) $(TEST_BIN:=.d) $(DUMP_BIN).d
+-include $(OBJ:.o=.d) $(HOSTOBJ:.o=.d) $(TEST_BIN:=.d)

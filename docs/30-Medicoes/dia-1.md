@@ -19,7 +19,7 @@ spec: [[20-Specs/S01-dia-1-uart]]
 | `socfpga.dtb` | 2014-12-29 | 17 900 B |
 | `u-boot.scr` | 2015-04-20 | 176 B — `fatload mmc 0:1 $fpgadata de0_nano_soc.rbf; fpga load 0 $fpgadata $filesize; run bridge_enable_handoff;` (nome diverge do arquivo presente; o `bootcmd` do ambiente U-Boot deve carregar `soc_system.rbf` — `[INFERÊNCIA]`, confirmar no log de boot) |
 
-Cópias em [[40-Fontes/spider-sd]].
+Cópia removida no encerramento (ADR-013; histórico no git); resta a citação de `spider-symbols.txt` em `docs/40-Fontes/spider-sd/`.
 
 ## Device tree (`socfpga.dtb`, decodificado)
 | Nó | Driver | Status |
@@ -67,7 +67,7 @@ Comandos da [[20-Specs/S01-dia-1-uart]] §3; colar em `dia-1-uart.log`.
 - `Spider_image_V2_0.zip` 233 658 564 B, SHA-256 `24ec4edac53463f49191ecea5175029f419e093a6a476ef73fc0497f0783bc41` → `Spider_V2_0.img` (4 004 511 744 B).
 - **O cartão da aranha é a Linux Image 2.0**: mesmo serial FAT `F725-1429`, mesmos 4 arquivos em p1, p3 idêntico (SHA-256), `spider`, `.led_blink`, `inittab`, `modules.dep` idênticos em p2 (p2 difere só por metadados/journal). Nenhuma atualização a buscar.
 
-## Conteúdo do CD importado em [[40-Fontes/spider-cd]] (só fonte, 1,4 MB)
+## Conteúdo do CD importado (só fonte, 1,4 MB; cópia removida no encerramento — ADR-013; histórico no git)
 - `DE0_NANO_SOC_SPIDER_LINUX_APP/`: `Main.cpp`, `CSpider.cpp/.h`, `CSpiderLeg.cpp/.h`, `CMotor.cpp/.h`, `BtSpp*.cpp/.h`, `Queue*.cpp/.h`, `PIO_*.cpp/.h`, `mmap.cpp/.h`, `terasic_os.cpp/.h`, `hps_0.h`, `Makefile`, `autologin`, `bt/inc/` (headers BlueZ). O binário `spider` do CD é o mesmo do cartão.
 - `DE0_NANO_SOC_SPIDER/`: `DE0_Nano_SoC_golden_top.v/.qsf/.qpf`, `soc_system.qsys`, `ip/spider/TERASIC_PWM_EX.v` + `PWM_Delay.v`, `TERASIC_PWM_EX_hw.tcl`, `hps_0.h`, `hps_isw_handoff/`. Fora do git: `.sof`, `.rbf`, `.jic`, `soc_system/` (HDL gerado), `.sopcinfo`.
 - `Motor_Board_MAXII_Power_Monitor/`: `MAXII_Power_Monitor.v` (topo), `V/POWER_MONITOR.v`, `V/I2C_*.v`, `.qsf/.qpf/.sdc`. Fora: `.pof`, `output_files/`.

@@ -21,7 +21,7 @@ Os PWM da Terasic (`TERASIC_PWM_EX`) ficam **inalterados**; a `medula` só se co
 
 ## Fatos de entrada
 - FOV de profundidade da R200: **59° × 46°** (datasheet Intel 334616-001, Tabela 3-2). Formatos e profundidade medidos no Pi: [[30-Medicoes/2026-11-06-raspberry-pi-4]].
-- PWM `TERASIC_PWM_EX`: **50 000 ticks por ms**, centro **75 000** ticks (`firmware/src/motor/pwm.h`). O PWM fica em 0 até a primeira escrita de `HIGH_DUR == 75000`; o ABORT só vale no fim do período (latch `AbortEnable` em `PwmEnd`), em `docs/40-Fontes/spider-cd/DE0_NANO_SOC_SPIDER/ip/spider/TERASIC_PWM_EX.v`. Pulso máximo de um servo no firmware: 2,5 ms (`HIGH_MAX`, `firmware/src/motor/pwm.h`).
+- PWM `TERASIC_PWM_EX`: **50 000 ticks por ms**, centro **75 000** ticks (`firmware/src/motor/pwm.h`). O PWM fica em 0 até a primeira escrita de `HIGH_DUR == 75000`; o ABORT só vale no fim do período (latch `AbortEnable` em `PwmEnd`), em `docs/40-Fontes/terasic/TERASIC_PWM_EX.v`. Pulso máximo de um servo no firmware: 2,5 ms (`HIGH_MAX`, `firmware/src/motor/pwm.h`).
 - Uso atual da FPGA: **10 706 / 15 880 ALMs** e **36 / 270 M10K** (`~/dev/aracno_fpga_work/build/DE0_Nano_SoC_golden_top.fit.summary`, build S09).
 - Limites de software da cabeça ([[20-Specs/S06-cabeca-pan-tilt]]): pan ±60°, tilt ±25°; 11,11 µs/° dá os limites fixos do RTL (ver Contrato).
 - O `reset_n` do Qsys nunca é ativado depois da configuração (`.reset_reset_n(1'b1)` em `fpga/DE0_Nano_SoC_golden_top.v`); o U-Boot reconfigura a FPGA a cada boot.

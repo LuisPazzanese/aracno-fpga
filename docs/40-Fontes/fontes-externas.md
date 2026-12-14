@@ -3,6 +3,7 @@
 ## Terasic / Intel
 - Spider: página do produto e downloads — http://www.terasic.com.tw/cgi-bin/page/archive.pl?Language=English&CategoryNo=183&No=994 (aba Resources: `&PartNo=4`). CD-ROM e Linux Image exigem login.
 - `cd-spider.terasic.com` redireciona para a página acima.
+- Spider CD-ROM 1.0.1 (projeto Quartus `Program/DE0_NANO_SOC_SPIDER`, app Linux): baixar da página acima (exige conta). O repositório guarda só 4 arquivos dele, para referência (`docs/40-Fontes/terasic/`, ver `NOTICE.md`). O `fpga/build.sh` lê o CD extraído pela variável `TERASIC_CD`.
 - Servo Motor Card manual V1.1.0 (2019-07-30) — https://www.mouser.com/datasheet/2/598/ervo_Motor_Kit-1020966.pdf (Mouser bloqueia robôs; abrir no navegador).
 - DE0-Nano-SoC User Manual rev.D0 — https://www.terasic.com.tw/attachment/archive/941/DE0-Nano-SoC_User_manual_rev.D0.pdf
 - Cyclone V HPS Technical Reference Manual — Intel doc 683126 (ponte lightweight `lwhps2fpga` em `0xFF200000`, I2C, SPI master, watchdog L4). `[INFERÊNCIA]` número do doc citado pelo agente; confirmar no site da Intel.

@@ -11,7 +11,7 @@ substitui (parte): [[10-Decisoes/ADR-011-pi-ros-visao-na-fpga]] (reconhecimento 
 - **A ADR-011 previa reabrir** "se o professor quiser o reconhecimento no Pi" ([[10-Decisoes/ADR-011-pi-ros-visao-na-fpga]], Consequências). O pedido do pivô vem do Luiz; Felipe e professor ainda não confirmaram.
 - **O Pi roda pose.** Ubuntu 24.04, Python 3.12, 4 núcleos, R200 em `/dev/video4` YUYV 640×480 ([[30-Medicoes/2026-11-06-raspberry-pi-4]]); o PyPI tem `mediapipe==0.10.18` com wheel `cp312 manylinux2014_aarch64` e o modelo `pose_landmarker_lite.task` (5,78 MB) é público.
 - **A DE0 já tem rede.** `eth0` sobe no boot com `udhcpc`, `sshd` e `lighttpd` ativos ([[30-Medicoes/dia-1-uart.log]], linhas 279–289).
-- **A Terasic já tem o aceno.** `CSpider::ByeBye` (`docs/40-Fontes/spider-cd/DE0_NANO_SOC_SPIDER_LINUX_APP/CSpider.cpp:564-591`) levanta a pata da frente direita e acena; a demo da Terasic chama `Reset()` depois (`CSpider.cpp:715-716`).
+- **A Terasic já tem o aceno.** `CSpider::ByeBye` (`docs/40-Fontes/terasic/CSpider.cpp:564-591`) levanta a pata da frente direita e acena; a demo da Terasic chama `Reset()` depois (`CSpider.cpp:715-716`).
 
 ## Decisão
 A R200 no Pi 4 alimenta um modelo de pose (MediaPipe Pose Landmarker lite) e um classificador de gestos treinado por nós; o Pi envia o gesto por UDP à DE0 (cabo direto, IPs fixos); a DE0 decide e executa os movimentos com a camada de segurança e o watchdog da FPGA; a aranha espelha a pessoa.

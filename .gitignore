@@ -5,6 +5,9 @@ tests/build/
 __pycache__/
 *.pyc
 sim/runs/
+.venv/
+*.log
+!docs/30-Medicoes/**/*.log
 docs/.obsidian/workspace*.json
 docs/.obsidian/cache
 .DS_Store

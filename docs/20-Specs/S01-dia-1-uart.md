@@ -18,7 +18,7 @@ Nenhuma modificação na microSD além da cópia de backup. Nenhum código novo.
 ## Critérios de aceite
 - [LAB] ✅ Imagem de backup da microSD gravada em disco (`dd`) com SHA-256 anotado em `30-Medicoes/dia-1.md`. (2026-10-22, hash `44254bf2…28c6d`)
 - [LAB] ✅ Saída completa dos comandos em `30-Medicoes/dia-1-uart.log` (boot + levantamento) e resumo em `30-Medicoes/dia-1.md` parte B. (2026-10-22)
-- [LAB] ✅ Conta Terasic criada; `Spider CD-ROM 1.0.1` e `Linux Image 2.0` baixados; fonte do CD em `docs/40-Fontes/spider-cd/` (binários fora do git). (2026-10-22; cartão da aranha = Linux Image 2.0, ver [[30-Medicoes/dia-1]])
+- [LAB] ✅ Conta Terasic criada; `Spider CD-ROM 1.0.1` e `Linux Image 2.0` baixados; CD completo fora do git (só 4 arquivos de referência em `docs/40-Fontes/terasic/`). (2026-10-22; cartão da aranha = Linux Image 2.0, ver [[30-Medicoes/dia-1]])
 - [PC] ✅ ADR-009 (rota HPS) proposta em [[00-Inbox/proposta-ADR-009-rota-hps]], aguardando aceite humano.
 
 ## Verificação

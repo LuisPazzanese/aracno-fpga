@@ -1,20 +1,29 @@
 #!/bin/bash
-# Reconstrói o soc_system.rbf (S08 + S09 + S11) a partir do projeto original da Terasic (docs/40-Fontes/spider-cd)
+# Reconstrói o soc_system.rbf (S08 + S09 + S11) a partir do projeto original da Terasic (CD da Terasic, ver docs/40-Fontes/fontes-externas.md)
 # + os arquivos deste diretório. Quartus Prime Lite 25.1std (QUARTUS_ROOTDIR ou ~/altera_lite/25.1std/quartus).
 # Uso: fpga/build.sh [dir_de_trabalho]   (padrão ~/dev/aracno_fpga_work/build; ~18 min)
+# Requer o projeto Quartus do CD da Terasic (Spider CD-ROM 1.0.1, Program/DE0_NANO_SOC_SPIDER): TERASIC_CD aponta para essa pasta.
 # Saída: <dir>/soc_system.rbf (copiar para a partição 1 do microSD) e <dir>/hps_0.h (igual a fpga/hps_0.h exceto o
 # timestamp do sysid — por isso o sha256 do .rbf muda a cada build: reprodutível em função, não bit a bit).
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 W=${1:-$HOME/dev/aracno_fpga_work/build}
 Q=${QUARTUS_ROOTDIR:-$HOME/altera_lite/25.1std/quartus}
+TERASIC_CD="${TERASIC_CD:-$HOME/dev/aracno_backup/spider-cd/Program/DE0_NANO_SOC_SPIDER}"
+if [ ! -f "$TERASIC_CD/DE0_Nano_SoC_golden_top.qsf" ]; then
+    echo "erro: projeto Quartus da Terasic não encontrado em $TERASIC_CD" >&2
+    echo "baixe o CD do DE0-Nano-SoC Spider na página da Terasic (link em docs/40-Fontes/fontes-externas.md), extraia e aponte TERASIC_CD para a pasta Program/DE0_NANO_SOC_SPIDER dentro do CD" >&2
+    exit 1
+fi
 export PATH="$Q/bin:$Q/sopc_builder/bin:$PATH"
 # Segurança: só apaga um diretório que seja claramente de build (vazio ou com marcador de build anterior).
 if [ -e "$W" ] && [ -n "$(ls -A "$W")" ] && [ ! -f "$W/.aracno_fpga_build" ]; then
     echo "recusado: $W existe, não está vazio e não é um build anterior" >&2; exit 1
 fi
 rm -rf "$W" && mkdir -p "$W" && touch "$W/.aracno_fpga_build"
-cp -r "$REPO/docs/40-Fontes/spider-cd/DE0_NANO_SOC_SPIDER/." "$W/"
+cp -r "$TERASIC_CD/." "$W/"
+# O Qsys regenera soc_system/; os arquivos gerados pelo Qsys 14.0 do CD conflitam (o build validado nunca os recebeu).
+rm -rf "$W/soc_system" "$W/.qsys_edit" "$W"/*.sof "$W"/soc_system.rbf "$W"/soc_system.sopcinfo
 cp "$REPO/fpga/DE0_Nano_SoC_golden_top.v" "$REPO/fpga/DE0_Nano_SoC_golden_top.qsf" "$REPO/fpga/DE0_Nano_SoC_golden_top.sdc" "$W/"
 mkdir -p "$W/ip/cam" && cp "$REPO/fpga/cam/cam_capture.v" "$REPO/fpga/cam/cam_capture_hw.tcl" "$W/ip/cam/"
 mkdir -p "$W/ip/medula" && cp "$REPO/fpga/medula/medula.v" "$REPO/fpga/medula/medula_hw.tcl" "$W/ip/medula/"
